@@ -6,6 +6,9 @@ struct UsageCardView: View {
     let title: String
     let window: UsageWindow
     let formatter: CompactNumberFormatter
+    /// When true, the card stretches to fill its container's height (used
+    /// for the equal-height row on Summary). Otherwise it hugs its content.
+    var fillHeight: Bool = false
 
     private var fraction: Double? {
         if let pct = window.rateLimitPercent { return min(1, max(0, pct / 100)) }
@@ -49,9 +52,11 @@ struct UsageCardView: View {
                 .foregroundStyle(.secondary)
         }
         .padding(12)
-        // Fill the cell so sibling cards share one height; keep content
-        // pinned top-left so their headers line up.
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        // On Summary, fill the cell so sibling cards share one height.
+        // Elsewhere, hug content so the card doesn't balloon vertically.
+        .frame(maxWidth: .infinity,
+               maxHeight: fillHeight ? .infinity : nil,
+               alignment: .topLeading)
         .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
     }
 

@@ -26,6 +26,14 @@ struct MenuBarContent: View {
             }
         }
 
+        Menu("Number format") {
+            ForEach(NumberFormat.allCases, id: \.self) { format in
+                Toggle(format.label, isOn: Binding(
+                    get: { model.settings.numberFormat == format },
+                    set: { if $0 { model.setNumberFormat(format) } }))
+            }
+        }
+
         Button("Open Dashboard") {
             NSApp.activate(ignoringOtherApps: true)
             openWindow(id: "main")
@@ -36,9 +44,6 @@ struct MenuBarContent: View {
 
         Divider()
 
-        SettingsLink {
-            Text("Settings…")
-        }
         Button("Quit Models Usage") {
             NSApplication.shared.terminate(nil)
         }

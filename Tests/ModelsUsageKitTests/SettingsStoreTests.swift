@@ -33,7 +33,8 @@ struct SettingsStoreTests {
         let store = SettingsStore(fileURL: tempURL())
         let loaded = store.load()
         #expect(loaded == Settings())
-        #expect(loaded.activeSet == Set([.kix, .claude, .codex]))
+        // KIX is off by default — it needs configuration before use.
+        #expect(loaded.activeSet == Set([.claude, .codex]))
     }
 
     @Test

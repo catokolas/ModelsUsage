@@ -79,7 +79,9 @@ public struct Settings: Codable, Equatable, Sendable {
 
     public init(
         schemaVersion: Int = 1,
-        activeSources: [SourceKind] = [.kix, .claude, .codex],
+        // KIX is off by default — it needs a server URL + token before it
+        // can do anything, so users opt in via the Active sources menu.
+        activeSources: [SourceKind] = [.claude, .codex],
         granularity: Granularity = .month,
         preset: RangePreset = .thisMonth,
         customFrom: String? = nil,

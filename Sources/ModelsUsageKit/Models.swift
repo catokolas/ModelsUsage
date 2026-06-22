@@ -86,6 +86,14 @@ public struct UsageRow: Codable, Equatable, Sendable, Identifiable {
     /// number used in the summary matrix.
     public var billedTokens: Int { inputTokens + outputTokens }
 
+    /// Whether the row carries any token usage at all. Rows with zero of
+    /// every token kind (e.g. a request that reported no usage) are
+    /// "empty" and not worth showing in the tables.
+    public var hasUsage: Bool {
+        inputTokens != 0 || outputTokens != 0
+            || cachedTokens != 0 || reasoningTokens != 0
+    }
+
     public mutating func add(_ other: UsageRow) {
         requests += other.requests
         inputTokens += other.inputTokens

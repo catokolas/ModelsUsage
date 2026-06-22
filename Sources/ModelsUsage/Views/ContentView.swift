@@ -42,7 +42,7 @@ struct ContentView: View {
                     .foregroundStyle(.secondary)
             }
 
-            fontSizeControls
+            refreshIntervalMenu
 
             Button {
                 Task { await model.refreshNow() }
@@ -54,9 +54,43 @@ struct ContentView: View {
                 }
             }
             .help("Refresh now")
+
+            fontSizeControls
+
+            // Per-source settings live inline behind this gear.
+            if case .source = model.selectedTab {
+                Button {
+                    model.showingSettings.toggle()
+                } label: {
+                    Image(systemName: "gearshape")
+                }
+                .help("Settings for this source")
+            }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
+    }
+
+    /// Auto-refresh interval picker (top-right). Default 5 min.
+    private var refreshIntervalMenu: some View {
+        Menu {
+            ForEach(UsageModel.refreshOptions, id: \.seconds) { opt in
+                Button {
+                    model.setRefreshSeconds(opt.seconds)
+                } label: {
+                    if model.settings.refreshSeconds == opt.seconds {
+                        Label(opt.label, systemImage: "checkmark")
+                    } else {
+                        Text(opt.label)
+                    }
+                }
+            }
+        } label: {
+            Label(model.refreshIntervalLabel, systemImage: "timer")
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .help("Auto-refresh interval")
     }
 
     /// Range presets as a row of buttons (Today / This Week / …); the
@@ -126,7 +160,11 @@ struct ContentView: View {
         case .summary:
             SummaryView()
         case .source(let kind):
-            SourceDetailView(kind: kind)
+            if model.showingSettings {
+                InlineSettingsView(kind: kind)
+            } else {
+                SourceDetailView(kind: kind)
+            }
         }
     }
 }

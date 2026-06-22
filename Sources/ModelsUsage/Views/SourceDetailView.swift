@@ -5,6 +5,11 @@ struct SourceDetailView: View {
     @EnvironmentObject private var model: UsageModel
     let kind: SourceKind
 
+    @State private var topSort =
+        [KeyPathComparator(\UsageRow.inputTokens, order: .reverse)]
+    @State private var seriesSort =
+        [KeyPathComparator(\UsageRow.date, order: .forward)]
+
     var body: some View {
         if let snap = model.snapshots[kind] {
             if let error = snap.error {
@@ -12,6 +17,11 @@ struct SourceDetailView: View {
                     Label("\(kind.displayName) unavailable", systemImage: "exclamationmark.triangle")
                 } description: {
                     Text(error)
+                    if kind == .kix {
+                        Text("Use the gear button in the top-right to set the KIX server URL and bearer token.")
+                    }
+                } actions: {
+                    Button("Configure \(kind.displayName)…") { model.openSettings() }
                 }
             } else {
                 content(snap)
@@ -23,10 +33,18 @@ struct SourceDetailView: View {
 
     private func content(_ snap: SourceSnapshot) -> some View {
         VStack(alignment: .leading, spacing: 16) {
+            if let window = snap.window ?? model.windows[kind] {
+                // The same live usage card shown on Summary, full width.
+                UsageCardView(
+                    title: kind.displayName,
+                    window: window,
+                    formatter: model.formatter)
+            }
             totals(snap.totals)
             sectionCard("Top Models") {
-                topModels(snap).frame(height: 200)
+                topModels(snap)
             }
+            .fixedSize(horizontal: false, vertical: true)
             sectionCard("Series") {
                 series(snap).frame(maxHeight: .infinity)
             }
@@ -64,30 +82,68 @@ struct SourceDetailView: View {
                 .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1))
     }
 
-    private func topModels(_ snap: SourceSnapshot) -> some View {
-        Table(Array(snap.byModel.prefix(10))) {
-            TableColumn("Model") { Text($0.model).scaledFont(.body) }
-            TableColumn("Requests") { num($0.requests) }
-            TableColumn("Input") { num($0.inputTokens) }
-            TableColumn("Output") { num($0.outputTokens) }
-            TableColumn("Cached") { num($0.cachedTokens) }
-            TableColumn("Reasoning") { num($0.reasoningTokens) }
+    /// Approximate table row height for the current font preset, used to
+    /// size the (short) Top Models table exactly to its rows so it shows
+    /// no empty filler rows.
+    private var rowHeight: CGFloat {
+        switch model.fontSize {
+        case .standard: return 28
+        case .large:    return 34
+        case .xLarge:   return 42
+        case .xxLarge:  return 52
         }
+    }
+
+    private func topModels(_ snap: SourceSnapshot) -> some View {
+        let rows = snap.byModel.filter(\.hasUsage)
+            .prefix(10).sorted(using: topSort)
+        // header + one row per model + a little breathing room.
+        let height = rowHeight * CGFloat(max(rows.count, 1) + 1) + 12
+        return Table(rows, sortOrder: $topSort) {
+            TableColumn("Model", value: \.model) { Text($0.model).scaledFont(.body) }
+                .width(min: w("Model", rows.map(\.model)))
+            TableColumn("Requests", value: \.requests) { num($0.requests) }
+                .width(min: w("Requests", rows.map { fmt($0.requests) }))
+            TableColumn("Input", value: \.inputTokens) { num($0.inputTokens) }
+                .width(min: w("Input", rows.map { fmt($0.inputTokens) }))
+            TableColumn("Output", value: \.outputTokens) { num($0.outputTokens) }
+                .width(min: w("Output", rows.map { fmt($0.outputTokens) }))
+            TableColumn("Cached", value: \.cachedTokens) { num($0.cachedTokens) }
+                .width(min: w("Cached", rows.map { fmt($0.cachedTokens) }))
+            TableColumn("Reasoning", value: \.reasoningTokens) { num($0.reasoningTokens) }
+                .width(min: w("Reasoning", rows.map { fmt($0.reasoningTokens) }))
+        }
+        .frame(height: height)
     }
 
     private func series(_ snap: SourceSnapshot) -> some View {
-        Table(Array(snap.series.prefix(40))) {
-            TableColumn("Date") { Text($0.date).scaledFont(.body) }
-            TableColumn("Model") { Text($0.model).scaledFont(.body) }
-            TableColumn("Requests") { num($0.requests) }
-            TableColumn("Input") { num($0.inputTokens) }
-            TableColumn("Output") { num($0.outputTokens) }
-            TableColumn("Cached") { num($0.cachedTokens) }
-            TableColumn("Reasoning") { num($0.reasoningTokens) }
+        let rows = snap.series.filter(\.hasUsage).sorted(using: seriesSort)
+        return Table(rows, sortOrder: $seriesSort) {
+            TableColumn("Date", value: \.date) { Text($0.date).scaledFont(.body) }
+                .width(min: w("Date", rows.map(\.date)))
+            TableColumn("Model", value: \.model) { Text($0.model).scaledFont(.body) }
+                .width(min: w("Model", rows.map(\.model)))
+            TableColumn("Requests", value: \.requests) { num($0.requests) }
+                .width(min: w("Requests", rows.map { fmt($0.requests) }))
+            TableColumn("Input", value: \.inputTokens) { num($0.inputTokens) }
+                .width(min: w("Input", rows.map { fmt($0.inputTokens) }))
+            TableColumn("Output", value: \.outputTokens) { num($0.outputTokens) }
+                .width(min: w("Output", rows.map { fmt($0.outputTokens) }))
+            TableColumn("Cached", value: \.cachedTokens) { num($0.cachedTokens) }
+                .width(min: w("Cached", rows.map { fmt($0.cachedTokens) }))
+            TableColumn("Reasoning", value: \.reasoningTokens) { num($0.reasoningTokens) }
+                .width(min: w("Reasoning", rows.map { fmt($0.reasoningTokens) }))
         }
     }
 
+    private func fmt(_ value: Int) -> String { model.formatter.string(value) }
+
     private func num(_ value: Int) -> some View {
-        Text(model.formatter.string(value)).scaledFont(.body).monospacedDigit()
+        Text(fmt(value)).scaledFont(.body).monospacedDigit()
+    }
+
+    private func w(_ header: String, _ contents: [String]) -> CGFloat {
+        tableColumnWidth(header: header, contents: contents,
+                         scale: model.fontSize.sizeScale)
     }
 }

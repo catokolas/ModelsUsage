@@ -4,6 +4,9 @@ import ModelsUsageKit
 struct SummaryView: View {
     @EnvironmentObject private var model: UsageModel
 
+    @State private var sort =
+        [KeyPathComparator(\SummaryRow.thisYear, order: .reverse)]
+
     private var activeKinds: [SourceKind] {
         SourceKind.allCases.filter { model.isActive($0) }
     }
@@ -19,7 +22,8 @@ struct SummaryView: View {
                             UsageCardView(
                                 title: kind.displayName,
                                 window: window,
-                                formatter: model.formatter)
+                                formatter: model.formatter,
+                                fillHeight: true)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                         }
                     }
@@ -42,17 +46,35 @@ struct SummaryView: View {
     }
 
     private var summaryTable: some View {
-        Table(model.summary) {
-            TableColumn("Source") { Text($0.source.displayName).scaledFont(.body) }
-            TableColumn("Model") { Text($0.model).scaledFont(.body) }
-            TableColumn("Today") { num($0.today) }
-            TableColumn("This Week") { num($0.thisWeek) }
-            TableColumn("This Month") { num($0.thisMonth) }
-            TableColumn("This Year") { num($0.thisYear) }
+        // Drop rows with no billed usage in any window (thisYear is the
+        // superset of today/week/month, so 0 there means all zero).
+        let rows = model.summary.filter { $0.thisYear != 0 }.sorted(using: sort)
+        return Table(rows, sortOrder: $sort) {
+            TableColumn("Source", value: \.source.rawValue) {
+                Text($0.source.displayName).scaledFont(.body)
+            }
+            .width(min: w("Source", rows.map(\.source.displayName)))
+            TableColumn("Model", value: \.model) { Text($0.model).scaledFont(.body) }
+                .width(min: w("Model", rows.map(\.model)))
+            TableColumn("Today", value: \.today) { num($0.today) }
+                .width(min: w("Today", rows.map { fmt($0.today) }))
+            TableColumn("This Week", value: \.thisWeek) { num($0.thisWeek) }
+                .width(min: w("This Week", rows.map { fmt($0.thisWeek) }))
+            TableColumn("This Month", value: \.thisMonth) { num($0.thisMonth) }
+                .width(min: w("This Month", rows.map { fmt($0.thisMonth) }))
+            TableColumn("This Year", value: \.thisYear) { num($0.thisYear) }
+                .width(min: w("This Year", rows.map { fmt($0.thisYear) }))
         }
     }
 
+    private func fmt(_ value: Int) -> String { model.formatter.string(value) }
+
     private func num(_ value: Int) -> some View {
-        Text(model.formatter.string(value)).scaledFont(.body).monospacedDigit()
+        Text(fmt(value)).scaledFont(.body).monospacedDigit()
+    }
+
+    private func w(_ header: String, _ contents: [String]) -> CGFloat {
+        tableColumnWidth(header: header, contents: contents,
+                         scale: model.fontSize.sizeScale)
     }
 }

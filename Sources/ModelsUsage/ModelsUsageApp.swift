@@ -31,11 +31,6 @@ struct ModelsUsageApp: App {
             Image(systemName: "chart.bar.fill")
         }
         .menuBarExtraStyle(.menu)
-
-        Settings {
-            SettingsView()
-                .environmentObject(model)
-        }
     }
 }
 

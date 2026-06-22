@@ -47,8 +47,15 @@ final class UsageModel: ObservableObject {
     @Published private(set) var loadState: LoadState = .idle
     @Published private(set) var lastRefresh: Date?
     @Published var selectedTab: Tab = .summary {
-        didSet { persistSelectedTab() }
+        didSet {
+            persistSelectedTab()
+            // Leaving a tab closes its inline settings editor.
+            if oldValue != selectedTab { showingSettings = false }
+        }
     }
+    /// When true, the current tab's pane shows its inline settings editor
+    /// instead of its data (no separate Settings window).
+    @Published var showingSettings = false
 
     // MARK: - Dependencies
 
@@ -70,6 +77,9 @@ final class UsageModel: ObservableObject {
     /// thread and never re-read on a hot path like `refresh()`.
     private var tokenCached = false
     private var cachedToken: String?
+    /// The single in-flight Keychain read, shared by concurrent callers so
+    /// the system prompt is never spawned twice at once.
+    private var tokenTask: Task<String?, Never>?
     /// In-memory cache of KIX's year-to-date day series, so changing the
     /// range/granularity/tab re-derives locally instead of re-hitting the
     /// rate-limited KIX API (max ~10 requests / 60s).
@@ -96,6 +106,34 @@ final class UsageModel: ObservableObject {
         // for Keychain access on every launch. It's loaded on demand.
     }
 
+    /// Show the inline settings editor for the current tab.
+    func openSettings() { showingSettings = true }
+
+    /// Change the auto-refresh interval (top-right control). Restarts the
+    /// timer; no data refetch needed.
+    func setRefreshSeconds(_ seconds: Int) {
+        settings.refreshSeconds = seconds
+        saveSettings()
+        restartRefreshTimer()
+    }
+
+    /// Change the compact number format (menu-bar submenu). Persists and
+    /// re-renders; no refetch needed.
+    func setNumberFormat(_ format: NumberFormat) {
+        settings.numberFormat = format
+        saveSettings()
+    }
+
+    /// Options offered by the refresh-interval control.
+    static let refreshOptions: [(label: String, seconds: Int)] = [
+        ("1 min", 60), ("5 min", 300), ("15 min", 900), ("30 min", 1800),
+    ]
+
+    var refreshIntervalLabel: String {
+        Self.refreshOptions.first { $0.seconds == settings.refreshSeconds }?.label
+            ?? "\(settings.refreshSeconds)s"
+    }
+
     /// Persist just the selected tab (no refresh needed).
     private func persistSelectedTab() {
         settings.lastSelectedTab = selectedTab.persistedID
@@ -103,13 +141,21 @@ final class UsageModel: ObservableObject {
     }
 
     /// The KIX token, read from the Keychain at most once (off the main
-    /// thread) and cached thereafter.
+    /// thread) and cached thereafter. Concurrent callers share a single
+    /// in-flight read so the Keychain prompt can never appear twice.
     private func currentToken() async -> String? {
         if tokenCached { return cachedToken }
+        // Reuse the in-flight read if one is already running. The check +
+        // assignment below run synchronously on the main actor before the
+        // first `await`, so a second caller always sees `tokenTask` set.
+        if let task = tokenTask { return await task.value }
         let keychain = self.keychain
-        let token = await Task.detached { keychain.read() }.value
+        let task = Task.detached { keychain.read() }
+        tokenTask = task
+        let token = await task.value
         cachedToken = token
         tokenCached = true
+        tokenTask = nil
         return token
     }
 

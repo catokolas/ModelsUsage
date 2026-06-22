@@ -1,4 +1,17 @@
 import Foundation
+import CoreGraphics
+
+/// Approximate a column width that fits its header and longest cell text.
+/// SwiftUI's `Table` doesn't auto-fit to content, so we estimate from the
+/// longest string (scaled by the font preset) and leave room for cell
+/// padding + the sort indicator.
+func tableColumnWidth(
+    header: String, contents: [String], scale: CGFloat
+) -> CGFloat {
+    let longest = ([header] + contents).map(\.count).max() ?? header.count
+    let perChar: CGFloat = 8.5
+    return CGFloat(longest) * perChar * scale + 34
+}
 
 /// "2h 5m" / "4m 12s" / "now" style countdown from `now` to `date`.
 func countdownString(to date: Date?, from now: Date) -> String? {
