@@ -29,6 +29,19 @@ public struct ClaudeSource: UsageSource {
     /// 5-hour rolling block, in seconds.
     private static let block: TimeInterval = 5 * 3600
 
+    /// Relative rate at which a model drains the 5-hour session budget,
+    /// normalized to **Opus = 1.0** (so the quota stays calibrated for
+    /// Opus-heavy use). Sonnet and Haiku burn it proportionally slower,
+    /// tracking their per-token price ratio against Opus. Unknown models
+    /// are counted at full weight so the gauge errs high rather than low.
+    static func modelWeight(_ model: String?) -> Double {
+        guard let m = model?.lowercased() else { return 1.0 }
+        if m.contains("opus") { return 1.0 }
+        if m.contains("sonnet") { return 0.2 }
+        if m.contains("haiku") { return 1.0 / 15.0 }
+        return 1.0
+    }
+
     // MARK: - Wire format
 
     private struct Line: Decodable {
@@ -97,8 +110,12 @@ public struct ClaudeSource: UsageSource {
             granularity: granularity)
     }
 
-    /// Cost-weighted 5-hour rolling window card.
-    /// `weighted = input + output + 1.25·cacheCreation + 0.1·cacheRead`.
+    /// Cost- and model-weighted 5-hour rolling window card.
+    /// Per message: `weighted = input + output + 1.25·cacheCreation +
+    /// 0.1·cacheRead`, then scaled by `modelWeight(model)` so Opus, Sonnet,
+    /// and Haiku drain the budget at their real relative rates. The block is
+    /// anchored to its first message — matching Claude's session reset, which
+    /// is measured from first activity, not the top of the hour.
     public func sessionWindow(now: Date = Date(), quotaTokens: Int) -> UsageWindow {
         let block = Self.block
         let nowEpoch = now.timeIntervalSince1970
@@ -120,11 +137,12 @@ public struct ClaudeSource: UsageSource {
                 else { continue }
                 let epoch = date.timeIntervalSince1970
                 guard epoch >= scanCutoff else { continue }
-                let tokens =
+                let costTokens =
                     Double(usage.inputTokens ?? 0)
                     + Double(usage.outputTokens ?? 0)
                     + 1.25 * Double(usage.cacheCreationInputTokens ?? 0)
                     + 0.1 * Double(usage.cacheReadInputTokens ?? 0)
+                let tokens = costTokens * Self.modelWeight(msg.model)
                 msgs.append(Msg(epoch: epoch, tokens: tokens, model: msg.model))
             }
         }

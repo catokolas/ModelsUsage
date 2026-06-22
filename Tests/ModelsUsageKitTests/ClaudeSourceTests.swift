@@ -62,6 +62,42 @@ struct ClaudeSourceTests {
     }
 
     @Test
+    func sessionWindowWeightsByModel() async throws {
+        // Same cost-weighted tokens, different models: Opus counts at full
+        // weight, Sonnet at 0.2, Haiku at 1/15.
+        let lines = [
+            #"{"timestamp":"2026-06-20T10:00:00.000Z","message":{"role":"assistant","model":"claude-opus-4-8","usage":{"input_tokens":1000}}}"#,
+            #"{"timestamp":"2026-06-20T10:05:00.000Z","message":{"role":"assistant","model":"claude-sonnet-4-6","usage":{"input_tokens":1000}}}"#,
+            #"{"timestamp":"2026-06-20T10:10:00.000Z","message":{"role":"assistant","model":"claude-haiku-4-5","usage":{"input_tokens":1500}}}"#,
+        ]
+        let source = ClaudeSource(
+            store: store(lines: lines, modified: "2026-06-20T11:00:00Z"), root: root)
+        let now = DateMath.parseTimestamp("2026-06-20T11:00:00Z")!
+
+        let window = source.sessionWindow(now: now, quotaTokens: 10_000)
+
+        // 1000·1.0 + 1000·0.2 + 1500·(1/15) = 1000 + 200 + 100 = 1300
+        #expect(window.tokensUsed == 1300)
+        #expect(window.lastModel == "claude-haiku-4-5")
+    }
+
+    @Test
+    func sessionWindowAnchorsResetToFirstMessage() async throws {
+        // Block is anchored to the first message (10:42), not the top of the
+        // hour: Claude clocks the reset from first activity. Reset = 15:42.
+        let lines = [
+            #"{"timestamp":"2026-06-20T10:42:00.000Z","message":{"role":"assistant","model":"claude-opus-4-8","usage":{"input_tokens":100}}}"#,
+        ]
+        let source = ClaudeSource(
+            store: store(lines: lines, modified: "2026-06-20T11:00:00Z"), root: root)
+        let now = DateMath.parseTimestamp("2026-06-20T11:00:00Z")!
+
+        let window = source.sessionWindow(now: now, quotaTokens: 1000)
+
+        #expect(window.resetEpoch == DateMath.parseTimestamp("2026-06-20T15:42:00Z"))
+    }
+
+    @Test
     func emptyLogsGiveIdleWindow() async throws {
         let source = ClaudeSource(
             store: InMemorySessionLogStore(entries: []), root: root)

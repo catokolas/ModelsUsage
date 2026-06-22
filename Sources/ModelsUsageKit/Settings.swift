@@ -72,7 +72,11 @@ public struct Settings: Codable, Equatable, Sendable {
     /// Last-viewed dashboard tab: "summary" or a `SourceKind` raw value.
     public var lastSelectedTab: String
     public var kix: KixSettings
-    /// Cost-weighted token cap for Claude's 5h window (0 = no quota).
+    /// Cost- and model-weighted token cap for Claude's 5h window, in
+    /// Opus-equivalent tokens (Sonnet/Haiku count proportionally less; see
+    /// `ClaudeSource.modelWeight`). 0 = no quota. Calibrate against a real
+    /// claude.com reading — it's an estimate from local logs, not the
+    /// authoritative subscription figure.
     public var claudeQuotaTokens: Int
     /// Token cap for Codex's current window (0 = no quota).
     public var codexQuotaTokens: Int
@@ -91,7 +95,7 @@ public struct Settings: Codable, Equatable, Sendable {
         fontSize: FontSizePreset = .large,
         lastSelectedTab: String = "summary",
         kix: KixSettings = KixSettings(),
-        claudeQuotaTokens: Int = 45_000,
+        claudeQuotaTokens: Int = 10_000_000,
         codexQuotaTokens: Int = 0
     ) {
         self.schemaVersion = schemaVersion
