@@ -12,8 +12,9 @@ day/month/year tables and totals) and a menu-bar item for a quick
 glance. Live cards show your current usage windows: Claude's rolling
 5-hour block, Codex's current window, and KIX's "today so far".
 
-This is a native reimplementation of the `ModelsUsage` Hammerspoon
-Spoon — no Hammerspoon required.
+![Summary tab — live KIX, Claude Code, and Codex usage-window cards above a per-source, per-model table with Today / This Week / This Month / This Year totals](app-example-summary.png)
+
+![Claude Code tab — the live 5-hour window, token stat cards (requests, input, output, cached, reasoning), a Top Models table, and a per-day series](app-example-claude.png)
 
 ## Install
 
