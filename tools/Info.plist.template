@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+                      "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundlePackageType</key>          <string>APPL</string>
+  <key>CFBundleIdentifier</key>           <string>{{BUNDLE_ID}}</string>
+  <key>CFBundleName</key>                 <string>Models Usage</string>
+  <key>CFBundleDisplayName</key>          <string>Models Usage</string>
+  <key>CFBundleExecutable</key>           <string>ModelsUsage</string>
+  <key>CFBundleShortVersionString</key>   <string>{{VERSION}}</string>
+  <key>CFBundleVersion</key>              <string>{{BUILD}}</string>
+  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+
+  <key>LSMinimumSystemVersion</key>       <string>14.0</string>
+  <key>LSApplicationCategoryType</key>    <string>public.app-category.developer-tools</string>
+  <key>NSPrincipalClass</key>             <string>NSApplication</string>
+  <key>NSHighResolutionCapable</key>      <true/>
+
+  <!-- Regular foreground app, not a pure menu-bar agent. The
+       MenuBarExtra is in addition to a normal Dock + window presence. -->
+  <key>LSUIElement</key>                  <false/>
+
+  <key>NSHumanReadableCopyright</key>
+  <string>© Cato Kolås. Released under the MIT License.</string>
+</dict>
+</plist>
