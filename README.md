@@ -23,6 +23,17 @@ Spoon — no Hammerspoon required.
 brew install --cask catokolas/tap/modelsusage
 ```
 
+If Homebrew refuses with *"unavailable"* or *"untrusted tap"* (when
+`HOMEBREW_REQUIRE_TAP_TRUST` is set), trust the tap once, then install:
+
+```sh
+brew trust catokolas/tap
+brew install --cask catokolas/tap/modelsusage
+```
+
+Trust is per-machine (stored in `~/.homebrew/trust.json`), so each new
+Mac needs it once. It covers every cask in the tap.
+
 Upgrades come through Homebrew the usual way:
 `brew upgrade --cask modelsusage`.
 
