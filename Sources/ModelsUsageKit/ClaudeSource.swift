@@ -42,6 +42,39 @@ public struct ClaudeSource: UsageSource {
         return 1.0
     }
 
+    /// Anthropic list prices in **USD per million input/output tokens**.
+    /// Cache rates are derived: a 5-minute cache write costs 1.25× the input
+    /// rate, a 1-hour write 2×, and a cache read 0.1× (per Anthropic's
+    /// published cache multipliers). Used only for the usage-based
+    /// (Enterprise) spend estimate — local files carry no pricing, so this is
+    /// an approximation, not a bill.
+    private struct Price { var input, output: Double }
+
+    private static func price(_ model: String?) -> Price {
+        let m = model?.lowercased() ?? ""
+        if m.contains("opus")   { return Price(input: 5, output: 25) }
+        if m.contains("haiku")  { return Price(input: 1, output: 5) }
+        // Sonnet is the default for anything unrecognized (mid-range).
+        return Price(input: 3, output: 15)
+    }
+
+    /// Estimated USD cost of a single assistant message from its raw token
+    /// counts and model (list price, not the Opus-normalized weight). Cache
+    /// writes are split by TTL: 5-minute writes bill at 1.25× input, 1-hour
+    /// writes at 2× — Claude Code uses 1-hour cache heavily, so the split
+    /// matters (lumping them at one rate is off by ~1.6× on the write line).
+    static func messageCostUSD(
+        model: String?, input: Int, output: Int,
+        cacheWrite5m: Int, cacheWrite1h: Int, cacheRead: Int
+    ) -> Double {
+        let p = price(model)
+        return (Double(input) * p.input
+            + Double(output) * p.output
+            + Double(cacheWrite5m) * p.input * 1.25
+            + Double(cacheWrite1h) * p.input * 2.0
+            + Double(cacheRead) * p.input * 0.1) / 1_000_000
+    }
+
     // MARK: - Wire format
 
     private struct Line: Decodable {
@@ -57,6 +90,21 @@ public struct ClaudeSource: UsageSource {
             var outputTokens: Int?
             var cacheReadInputTokens: Int?
             var cacheCreationInputTokens: Int?
+            /// Per-TTL breakdown of cache-creation tokens, when present.
+            /// Absent on older logs — fall back to `cacheCreationInputTokens`.
+            var cacheCreation: CacheCreation?
+            struct CacheCreation: Decodable {
+                var ephemeral5mInputTokens: Int?
+                var ephemeral1hInputTokens: Int?
+                // `.convertFromSnakeCase` maps the digit-led segments to a
+                // capital letter — `ephemeral_5m_input_tokens` becomes
+                // `ephemeral5MInputTokens` — so the auto-synthesized keys
+                // miss. Pin them to the converted form explicitly.
+                enum CodingKeys: String, CodingKey {
+                    case ephemeral5mInputTokens = "ephemeral5MInputTokens"
+                    case ephemeral1hInputTokens = "ephemeral1HInputTokens"
+                }
+            }
         }
     }
 
@@ -116,13 +164,15 @@ public struct ClaudeSource: UsageSource {
     /// and Haiku drain the budget at their real relative rates. The block is
     /// anchored to its first message — matching Claude's session reset, which
     /// is measured from first activity, not the top of the hour.
-    public func sessionWindow(now: Date = Date(), quotaTokens: Int) -> UsageWindow {
+    public func sessionWindow(
+        now: Date = Date(), quotaTokens: Int, account: ClaudeAccount = .unknown
+    ) -> UsageWindow {
         let block = Self.block
         let nowEpoch = now.timeIntervalSince1970
         let scanCutoff = nowEpoch - (2 * block) - 3600
         let mtimeCutoff = Date(timeIntervalSince1970: scanCutoff - 3600)
 
-        struct Msg { var epoch: Double; var tokens: Double; var model: String? }
+        struct Msg { var epoch: Double; var tokens: Double; var cost: Double; var model: String? }
         var msgs: [Msg] = []
 
         for file in store.files(root: root, nameContains: "", suffix: ".jsonl")
@@ -143,13 +193,32 @@ public struct ClaudeSource: UsageSource {
                     + 1.25 * Double(usage.cacheCreationInputTokens ?? 0)
                     + 0.1 * Double(usage.cacheReadInputTokens ?? 0)
                 let tokens = costTokens * Self.modelWeight(msg.model)
-                msgs.append(Msg(epoch: epoch, tokens: tokens, model: msg.model))
+                // Split cache writes by TTL when the log carries the
+                // breakdown; otherwise treat the flat total as 5-minute.
+                let write5m = usage.cacheCreation?.ephemeral5mInputTokens
+                    ?? usage.cacheCreationInputTokens ?? 0
+                let write1h = usage.cacheCreation?.ephemeral1hInputTokens ?? 0
+                let cost = Self.messageCostUSD(
+                    model: msg.model,
+                    input: usage.inputTokens ?? 0,
+                    output: usage.outputTokens ?? 0,
+                    cacheWrite5m: write5m,
+                    cacheWrite1h: write1h,
+                    cacheRead: usage.cacheReadInputTokens ?? 0)
+                msgs.append(Msg(epoch: epoch, tokens: tokens, cost: cost, model: msg.model))
             }
         }
 
-        let quota = quotaTokens > 0 ? quotaTokens : nil
+        // Usage-based plans (Enterprise) have no fixed 5h cap — ignore the
+        // configured quota so the card shows raw usage + estimated spend
+        // instead of a meaningless percentage. Any other plan (incl. an
+        // undetected/unknown account) keeps the configured quota gauge.
+        let usageBased = account.usageBased
+        let quota = (!usageBased && quotaTokens > 0) ? quotaTokens : nil
+        let badge = account.badgeText
+
         guard !msgs.isEmpty else {
-            return UsageWindow(quotaTokens: quota, label: "5-hour window")
+            return UsageWindow(quotaTokens: quota, planLabel: badge, label: "5-hour window")
         }
         msgs.sort { $0.epoch < $1.epoch }
 
@@ -158,13 +227,15 @@ public struct ClaudeSource: UsageSource {
         let resetEpoch = blockStart + block
 
         if nowEpoch >= resetEpoch {
-            return UsageWindow(quotaTokens: quota, label: "5-hour window")
+            return UsageWindow(quotaTokens: quota, planLabel: badge, label: "5-hour window")
         }
 
         var used = 0.0
+        var cost = 0.0
         var lastModel: String?
         for m in msgs where m.epoch >= blockStart {
             used += m.tokens
+            cost += m.cost
             if let model = m.model { lastModel = model }
         }
         return UsageWindow(
@@ -172,6 +243,8 @@ public struct ClaudeSource: UsageSource {
             quotaTokens: quota,
             resetEpoch: Date(timeIntervalSince1970: resetEpoch),
             lastModel: lastModel,
+            planLabel: badge,
+            costUSD: usageBased ? cost : nil,
             label: "5-hour window")
     }
 

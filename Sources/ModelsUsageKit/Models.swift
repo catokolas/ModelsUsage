@@ -160,6 +160,12 @@ public struct UsageWindow: Sendable, Equatable {
     /// Percent of the provider rate-limit consumed (Codex only, 0...100),
     /// when the logs carry a `rate_limits` block.
     public var rateLimitPercent: Double?
+    /// Plan/org badge for the card, e.g. "Enterprise · University of Bergen".
+    /// Nil when the plan is unknown (Claude only).
+    public var planLabel: String?
+    /// Estimated USD spent in the window. Set for usage-based (Enterprise)
+    /// Claude accounts, where a fixed quota gauge would be meaningless.
+    public var costUSD: Double?
     /// Short descriptor, e.g. "5-hour window".
     public var label: String
 
@@ -169,6 +175,8 @@ public struct UsageWindow: Sendable, Equatable {
         resetEpoch: Date? = nil,
         lastModel: String? = nil,
         rateLimitPercent: Double? = nil,
+        planLabel: String? = nil,
+        costUSD: Double? = nil,
         label: String = ""
     ) {
         self.tokensUsed = tokensUsed
@@ -176,6 +184,8 @@ public struct UsageWindow: Sendable, Equatable {
         self.resetEpoch = resetEpoch
         self.lastModel = lastModel
         self.rateLimitPercent = rateLimitPercent
+        self.planLabel = planLabel
+        self.costUSD = costUSD
         self.label = label
     }
 

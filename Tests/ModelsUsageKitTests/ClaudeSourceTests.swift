@@ -98,6 +98,96 @@ struct ClaudeSourceTests {
     }
 
     @Test
+    func messageCostUsesListPricePerModel() {
+        // Opus: $5 / MTok input, output priced 5× input.
+        #expect(ClaudeSource.messageCostUSD(
+            model: "claude-opus-4-8", input: 1_000_000, output: 0,
+            cacheWrite5m: 0, cacheWrite1h: 0, cacheRead: 0) == 5)
+        // Haiku input is $1 / MTok.
+        #expect(ClaudeSource.messageCostUSD(
+            model: "claude-haiku-4-5", input: 1_000_000, output: 0,
+            cacheWrite5m: 0, cacheWrite1h: 0, cacheRead: 0) == 1)
+        // Unknown model falls back to Sonnet rates ($3 / MTok input).
+        #expect(ClaudeSource.messageCostUSD(
+            model: "mystery", input: 1_000_000, output: 0,
+            cacheWrite5m: 0, cacheWrite1h: 0, cacheRead: 0) == 3)
+    }
+
+    @Test
+    func cacheWriteTiersPriceDifferently() {
+        // 1-hour cache writes bill at 2× input; 5-minute at 1.25×; reads 0.1×.
+        // Opus input is $5 / MTok.
+        #expect(ClaudeSource.messageCostUSD(
+            model: "claude-opus-4-8", input: 0, output: 0,
+            cacheWrite5m: 0, cacheWrite1h: 1_000_000, cacheRead: 0) == 10)
+        #expect(ClaudeSource.messageCostUSD(
+            model: "claude-opus-4-8", input: 0, output: 0,
+            cacheWrite5m: 1_000_000, cacheWrite1h: 0, cacheRead: 0) == 6.25)
+        #expect(ClaudeSource.messageCostUSD(
+            model: "claude-opus-4-8", input: 0, output: 0,
+            cacheWrite5m: 0, cacheWrite1h: 0, cacheRead: 1_000_000) == 0.5)
+    }
+
+    @Test
+    func windowCostUsesOneHourCacheBreakdown() async throws {
+        // A single Opus message dominated by 1-hour cache writes — the shape
+        // Claude Code actually produces. Verifies the breakdown is parsed and
+        // priced at the 2× tier, not lumped at 1.25×.
+        let lines = [
+            #"{"timestamp":"2026-06-20T10:00:00.000Z","message":{"role":"assistant","model":"claude-opus-4-8","usage":{"input_tokens":1000,"output_tokens":2000,"cache_read_input_tokens":100000,"cache_creation_input_tokens":50000,"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":50000}}}}"#,
+        ]
+        let source = ClaudeSource(
+            store: store(lines: lines, modified: "2026-06-20T11:00:00Z"), root: root)
+        let now = DateMath.parseTimestamp("2026-06-20T11:00:00Z")!
+        let account = ClaudeAccount(plan: .enterprise, usageBased: true)
+
+        let window = source.sessionWindow(
+            now: now, quotaTokens: 0, account: account)
+
+        // 1000·5 + 2000·25 + 50000·(5·2) + 100000·(5·0.1)
+        // = 5000 + 50000 + 500000 + 50000 = 605000 / 1e6 = 0.605
+        let cost = try #require(window.costUSD)
+        #expect(abs(cost - 0.605) < 1e-9)
+    }
+
+    @Test
+    func enterpriseWindowDropsQuotaAndShowsCost() async throws {
+        let source = ClaudeSource(
+            store: store(lines: lines, modified: "2026-06-20T12:00:00Z"), root: root)
+        let now = DateMath.parseTimestamp("2026-06-20T11:30:00Z")!
+        let account = ClaudeAccount(
+            plan: .enterprise, organizationName: "Acme", usageBased: true)
+
+        let window = source.sessionWindow(
+            now: now, quotaTokens: 1000, account: account)
+
+        // Usage-based: the configured quota is ignored, cost is surfaced.
+        #expect(window.quotaTokens == nil)
+        #expect(window.fractionUsed == nil)
+        #expect(window.planLabel == "Enterprise · Acme")
+        // opus, $5/$25 in/out, cache write 5m 1.25× = 6.25, read 0.1× = 0.5.
+        // msg1 (100·5 + 50·25 + 4·6.25 + 10·0.5) + msg2 (200·5 + 80·25)
+        // = 1780 + 3000 = 4780 / 1e6 = 0.00478
+        let cost = try #require(window.costUSD)
+        #expect(abs(cost - 0.00478) < 1e-9)
+    }
+
+    @Test
+    func subscriptionWindowKeepsQuotaAndNoCost() async throws {
+        let source = ClaudeSource(
+            store: store(lines: lines, modified: "2026-06-20T12:00:00Z"), root: root)
+        let now = DateMath.parseTimestamp("2026-06-20T11:30:00Z")!
+        let account = ClaudeAccount(plan: .max, seatTier: "max_20x")
+
+        let window = source.sessionWindow(
+            now: now, quotaTokens: 1000, account: account)
+
+        #expect(window.quotaTokens == 1000)
+        #expect(window.costUSD == nil)
+        #expect(window.planLabel == "Max")
+    }
+
+    @Test
     func emptyLogsGiveIdleWindow() async throws {
         let source = ClaudeSource(
             store: InMemorySessionLogStore(entries: []), root: root)

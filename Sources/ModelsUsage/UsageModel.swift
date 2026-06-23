@@ -43,6 +43,8 @@ final class UsageModel: ObservableObject {
     @Published var kixToken: String = ""
     @Published private(set) var snapshots: [SourceKind: SourceSnapshot] = [:]
     @Published private(set) var windows: [SourceKind: UsageWindow] = [:]
+    /// The detected Claude account (plan/org/tier), shown on the Claude tab.
+    @Published private(set) var claudeAccount: ClaudeAccount = .unknown
     @Published private(set) var summary: [SummaryRow] = []
     @Published private(set) var loadState: LoadState = .idle
     @Published private(set) var lastRefresh: Date?
@@ -275,6 +277,7 @@ final class UsageModel: ObservableObject {
     private struct RefreshResult: Sendable {
         var snapshots: [SourceKind: SourceSnapshot]
         var windows: [SourceKind: UsageWindow]
+        var claudeAccount: ClaudeAccount
         var summary: [SummaryRow]
         var at: Date
     }
@@ -304,6 +307,7 @@ final class UsageModel: ObservableObject {
 
         self.snapshots = result.snapshots
         self.windows = result.windows
+        self.claudeAccount = result.claudeAccount
         self.summary = result.summary
         self.lastRefresh = result.at
         self.loadState = .loaded
@@ -364,6 +368,8 @@ final class UsageModel: ObservableObject {
         var snaps: [SourceKind: SourceSnapshot] = [:]
         var windows: [SourceKind: UsageWindow] = [:]
         var daySeries: [SourceKind: [UsageRow]] = [:]
+        // Detected Claude plan/org — only needed when Claude is active.
+        var claudeAccount = ClaudeAccount.unknown
 
         // Each source produces a year-to-date day series once; the tab
         // view for the current range/granularity is derived locally.
@@ -376,10 +382,12 @@ final class UsageModel: ObservableObject {
                 granularity: gran, window: window, error: kixError)
         }
         if active.contains(.claude) {
+            claudeAccount = ClaudeAccount.load()
             let year = await claude.snapshot(range: yearRange, granularity: .day).series
             daySeries[.claude] = year
             let window = claude.sessionWindow(
-                now: now, quotaTokens: settings.claudeQuotaTokens)
+                now: now, quotaTokens: settings.claudeQuotaTokens,
+                account: claudeAccount)
             windows[.claude] = window
             snaps[.claude] = UsageAggregation.snapshot(
                 kind: .claude, daySeries: year, range: range,
@@ -398,7 +406,8 @@ final class UsageModel: ObservableObject {
 
         let summary = SummaryBuilder.build(daySeriesBySource: daySeries, now: now)
         return RefreshResult(
-            snapshots: snaps, windows: windows, summary: summary, at: now)
+            snapshots: snaps, windows: windows, claudeAccount: claudeAccount,
+            summary: summary, at: now)
     }
 
     /// KIX "today so far" card derived from the year day-series (no extra

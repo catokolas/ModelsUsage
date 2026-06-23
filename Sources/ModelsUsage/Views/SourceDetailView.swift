@@ -40,6 +40,9 @@ struct SourceDetailView: View {
                     window: window,
                     formatter: model.formatter)
             }
+            if kind == .claude, model.claudeAccount.plan != .unknown {
+                accountRow(model.claudeAccount)
+            }
             totals(snap.totals)
             sectionCard("Top Models") {
                 topModels(snap)
@@ -51,6 +54,32 @@ struct SourceDetailView: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    /// Compact read-out of the detected Claude account: plan, org, seat
+    /// tier, and whether usage-based billing / extra usage applies.
+    private func accountRow(_ account: ClaudeAccount) -> some View {
+        var parts: [String] = ["Plan: \(account.plan.displayName)"]
+        if let org = account.organizationName, !org.isEmpty {
+            parts.append(org)
+        }
+        if let tier = account.seatTier, !tier.isEmpty {
+            parts.append("tier: \(tier)")
+        }
+        if account.usageBased { parts.append("usage-based") }
+        if account.hasExtraUsage { parts.append("extra usage enabled") }
+        return HStack(spacing: 8) {
+            Image(systemName: "person.crop.circle")
+                .foregroundStyle(.secondary)
+            Text(parts.joined(separator: " · "))
+                .scaledFont(.caption)
+                .foregroundStyle(.secondary)
+            Spacer()
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
     }
 
     private func totals(_ t: UsageTotals) -> some View {

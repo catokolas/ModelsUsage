@@ -33,8 +33,15 @@ struct UsageCardView: View {
 
     private func card(now: Date) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack {
+            HStack(spacing: 6) {
                 Text(title).scaledFont(.headline)
+                if let plan = window.planLabel {
+                    Text(plan)
+                        .scaledFont(.caption2)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(.tint.opacity(0.15), in: Capsule())
+                }
                 Spacer()
                 Text(window.label)
                     .scaledFont(.caption2)
@@ -77,6 +84,9 @@ struct UsageCardView: View {
         } else if window.rateLimitPercent != nil {
             parts.append("\(formatter.string(window.tokensUsed)) tokens")
         }
+        if let cost = window.costUSD {
+            parts.append("≈ \(Self.currency.string(from: cost as NSNumber) ?? "$0")")
+        }
         if let reset = countdownString(to: window.resetEpoch, from: now) {
             parts.append("resets in \(reset)")
         }
@@ -85,6 +95,15 @@ struct UsageCardView: View {
         }
         return parts.isEmpty ? "idle" : parts.joined(separator: " • ")
     }
+
+    /// USD formatter for the usage-based (Enterprise) spend estimate.
+    private static let currency: NumberFormatter = {
+        let f = NumberFormatter()
+        f.numberStyle = .currency
+        f.currencyCode = "USD"
+        f.maximumFractionDigits = 2
+        return f
+    }()
 }
 
 /// A small totals stat tile (Requests / Input / Output / …).
