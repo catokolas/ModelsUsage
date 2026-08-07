@@ -85,7 +85,7 @@ struct UsageCardView: View {
             parts.append("\(formatter.string(window.tokensUsed)) tokens")
         }
         if let cost = window.costUSD {
-            parts.append("≈ \(Self.currency.string(from: cost as NSNumber) ?? "$0")")
+            parts.append("≈ \(formatter.currency(cost))")
         }
         if let reset = countdownString(to: window.resetEpoch, from: now) {
             parts.append("resets in \(reset)")
@@ -95,15 +95,6 @@ struct UsageCardView: View {
         }
         return parts.isEmpty ? "idle" : parts.joined(separator: " • ")
     }
-
-    /// USD formatter for the usage-based (Enterprise) spend estimate.
-    private static let currency: NumberFormatter = {
-        let f = NumberFormatter()
-        f.numberStyle = .currency
-        f.currencyCode = "USD"
-        f.maximumFractionDigits = 2
-        return f
-    }()
 }
 
 /// A small totals stat tile (Requests / Input / Output / …).

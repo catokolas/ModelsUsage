@@ -38,6 +38,10 @@ public struct KixSource: UsageSource {
         var outputTokens: Int?
         var cachedTokens: Int?
         var reasoningTokens: Int?
+        var cacheWriteTokens: Int?
+        /// `cost_usd` — note the spelling: `.convertFromSnakeCase` maps it
+        /// to `costUsd`, not `costUSD`.
+        var costUsd: Double?
     }
 
     // MARK: - UsageSource
@@ -57,7 +61,9 @@ public struct KixSource: UsageSource {
                     inputTokens: $0.inputTokens ?? 0,
                     outputTokens: $0.outputTokens ?? 0,
                     cachedTokens: $0.cachedTokens ?? 0,
-                    reasoningTokens: $0.reasoningTokens ?? 0)
+                    reasoningTokens: $0.reasoningTokens ?? 0,
+                    cacheWriteTokens: $0.cacheWriteTokens ?? 0,
+                    costUSD: $0.costUsd ?? 0)
             }
             return SourceSnapshot(
                 kind: .kix,
@@ -90,6 +96,7 @@ public struct KixSource: UsageSource {
             quotaTokens: nil,
             resetEpoch: DateMath.endOfDay(now),
             lastModel: topModel,
+            costUSD: totals.costUSD > 0 ? totals.costUSD : nil,
             label: "Today")
     }
 
@@ -155,7 +162,9 @@ public struct KixSource: UsageSource {
             inputTokens: row.inputTokens ?? 0,
             outputTokens: row.outputTokens ?? 0,
             cachedTokens: row.cachedTokens ?? 0,
-            reasoningTokens: row.reasoningTokens ?? 0)
+            reasoningTokens: row.reasoningTokens ?? 0,
+            cacheWriteTokens: row.cacheWriteTokens ?? 0,
+            costUSD: row.costUsd ?? 0)
     }
 
     private static func iso(_ date: Date) -> String {

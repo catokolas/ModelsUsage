@@ -8,9 +8,10 @@ public enum NumberFormat: String, Codable, CaseIterable, Sendable {
 
     public var label: String {
         switch self {
+        // The style also picks the currency costs are shown in.
         case .auto: return "Automatic"
-        case .us:   return "US (1.2M)"
-        case .no:   return "Norwegian (1,2 mill.)"
+        case .us:   return "US (1.2M, $)"
+        case .no:   return "Norwegian (1,2 mill., kr)"
         }
     }
 }
@@ -20,8 +21,16 @@ public enum NumberFormat: String, Codable, CaseIterable, Sendable {
 /// resolution against the system locale happens once at construction.
 public struct CompactNumberFormatter: Sendable {
     public let style: NumberFormat
+    /// Rate used to render costs in kroner when the style is Norwegian.
+    /// The sources report USD, so US style needs no conversion.
+    public let usdToNok: Double
 
-    public init(_ style: NumberFormat = .auto, locale: Locale = .current) {
+    public init(
+        _ style: NumberFormat = .auto,
+        locale: Locale = .current,
+        usdToNok: Double = ExchangeRateStore.fallbackUSDToNOK
+    ) {
+        self.usdToNok = usdToNok
         if style == .auto {
             let lang = locale.identifier.lowercased()
             self.style = (lang.hasPrefix("nb") || lang.hasPrefix("nn")
@@ -49,6 +58,24 @@ public struct CompactNumberFormatter: Sendable {
             // Resolved in init; this branch is unreachable.
             return String(value)
         }
+    }
+
+    /// Formats a cost given in USD, in the currency implied by the number
+    /// format: dollars for US style, kroner (converted at `usdToNok`) for
+    /// Norwegian style. Three decimals below one unit — KIX day costs are
+    /// often fractions of a cent — two above.
+    public func currency(_ usd: Double) -> String {
+        let nok = style == .no
+        if usd == 0 { return nok ? "kr 0" : "$0" }
+        let value = nok ? usd * usdToNok : usd
+        let digits = Swift.abs(value) < 1 ? 3 : 2
+        var s = String(format: "%.\(digits)f", value)
+        if nok { s = s.replacingOccurrences(of: ".", with: ",") }
+        // Keep the sign outside the symbol: "-$0.12", not "$-0.12".
+        let negative = s.hasPrefix("-")
+        if negative { s.removeFirst() }
+        let symbol = nok ? "kr " : "$"
+        return (negative ? "-" : "") + symbol + s
     }
 
     /// Round to at most one decimal, trim a trailing ".0", and use the

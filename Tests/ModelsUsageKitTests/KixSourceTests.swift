@@ -39,6 +39,42 @@ struct KixSourceTests {
     }
 
     @Test
+    func decodesCostAndCacheWrites() async throws {
+        let client = RecordingHTTPClient(returning: try fixtureData(), status: 200)
+        let source = KixSource(
+            client: client,
+            config: { KixSettings(baseURL: "http://example.test",
+                                  usagePath: "/api/usage", keys: ["k1"]) },
+            token: { "tok" })
+
+        let snap = await source.snapshot(range: range(), granularity: .day)
+
+        #expect(snap.totals.cacheWriteTokens == 320)
+        #expect(abs(snap.totals.costUSD - 0.35) < 1e-9)
+        let opus = try #require(snap.byModel.first { $0.model == "claude-3-opus" })
+        #expect(opus.cacheWriteTokens == 320)
+        #expect(abs(opus.costUSD - 0.35) < 1e-9)
+        // Rows that omit the fields default to zero rather than failing.
+        let gpt = try #require(snap.byModel.first { $0.model == "gpt-5" })
+        #expect(gpt.cacheWriteTokens == 0)
+        #expect(gpt.costUSD == 0)
+    }
+
+    @Test
+    func todayWindowCarriesCost() async throws {
+        let client = RecordingHTTPClient(returning: try fixtureData(), status: 200)
+        let source = KixSource(
+            client: client, config: { KixSettings() }, token: { "tok" })
+
+        // The mock returns the fixture regardless of range, so every
+        // series row lands in "today"'s totals: 0.25 + 0.1.
+        let window = try #require(await source.todayWindow())
+        let cost = try #require(window.costUSD)
+        #expect(abs(cost - 0.35) < 1e-9)
+        #expect(window.label == "Today")
+    }
+
+    @Test
     func buildsRequestURLAndAuthHeader() async throws {
         let client = RecordingHTTPClient(returning: try fixtureData(), status: 200)
         let source = KixSource(

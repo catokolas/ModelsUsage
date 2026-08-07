@@ -85,9 +85,18 @@ struct SourceDetailView: View {
     private func totals(_ t: UsageTotals) -> some View {
         HStack(spacing: 10) {
             StatCard(label: "Requests", value: model.formatter.string(t.requests))
+            // Cost sits right after Requests so it reads before the
+            // token breakdown rather than trailing it.
+            if t.costUSD != 0 {
+                StatCard(label: "Cost", value: model.formatter.currency(t.costUSD))
+            }
             StatCard(label: "Input tokens", value: model.formatter.string(t.inputTokens))
             StatCard(label: "Output tokens", value: model.formatter.string(t.outputTokens))
             StatCard(label: "Cached tokens", value: model.formatter.string(t.cachedTokens))
+            if t.cacheWriteTokens != 0 {
+                StatCard(label: "Cache write tokens",
+                         value: model.formatter.string(t.cacheWriteTokens))
+            }
             StatCard(label: "Reasoning tokens", value: model.formatter.string(t.reasoningTokens))
         }
     }
@@ -123,6 +132,16 @@ struct SourceDetailView: View {
         }
     }
 
+    /// Cache-write and cost columns only exist for sources that report
+    /// them (today, KIX) — hide them elsewhere rather than showing zeros.
+    private func showsCacheWrites(_ snap: SourceSnapshot) -> Bool {
+        snap.totals.cacheWriteTokens != 0
+    }
+
+    private func showsCost(_ snap: SourceSnapshot) -> Bool {
+        snap.totals.costUSD != 0
+    }
+
     private func topModels(_ snap: SourceSnapshot) -> some View {
         let rows = snap.byModel.filter(\.hasUsage)
             .prefix(10).sorted(using: topSort)
@@ -133,12 +152,25 @@ struct SourceDetailView: View {
                 .width(min: w("Model", rows.map(\.model)))
             TableColumn("Requests", value: \.requests) { num($0.requests) }
                 .width(min: w("Requests", rows.map { fmt($0.requests) }))
+            // Cost leads the numeric columns — it's the headline figure,
+            // not a footnote after the token breakdown.
+            TableColumn("Cost", value: \.costUSD) { money($0.costUSD) }
+                .width(min: w("Cost", rows.map { cash($0.costUSD) }))
+                .defaultVisibility(showsCost(snap) ? .visible : .hidden)
             TableColumn("Input", value: \.inputTokens) { num($0.inputTokens) }
                 .width(min: w("Input", rows.map { fmt($0.inputTokens) }))
             TableColumn("Output", value: \.outputTokens) { num($0.outputTokens) }
                 .width(min: w("Output", rows.map { fmt($0.outputTokens) }))
             TableColumn("Cached", value: \.cachedTokens) { num($0.cachedTokens) }
                 .width(min: w("Cached", rows.map { fmt($0.cachedTokens) }))
+            // Cache writes / cost are KIX-only; a conditional `if` here
+            // confuses Table's generic inference, so the columns always
+            // exist and are hidden when the source doesn't report them.
+            TableColumn("Cache write", value: \.cacheWriteTokens) {
+                num($0.cacheWriteTokens)
+            }
+            .width(min: w("Cache write", rows.map { fmt($0.cacheWriteTokens) }))
+            .defaultVisibility(showsCacheWrites(snap) ? .visible : .hidden)
             TableColumn("Reasoning", value: \.reasoningTokens) { num($0.reasoningTokens) }
                 .width(min: w("Reasoning", rows.map { fmt($0.reasoningTokens) }))
         }
@@ -154,12 +186,25 @@ struct SourceDetailView: View {
                 .width(min: w("Model", rows.map(\.model)))
             TableColumn("Requests", value: \.requests) { num($0.requests) }
                 .width(min: w("Requests", rows.map { fmt($0.requests) }))
+            // Cost leads the numeric columns — it's the headline figure,
+            // not a footnote after the token breakdown.
+            TableColumn("Cost", value: \.costUSD) { money($0.costUSD) }
+                .width(min: w("Cost", rows.map { cash($0.costUSD) }))
+                .defaultVisibility(showsCost(snap) ? .visible : .hidden)
             TableColumn("Input", value: \.inputTokens) { num($0.inputTokens) }
                 .width(min: w("Input", rows.map { fmt($0.inputTokens) }))
             TableColumn("Output", value: \.outputTokens) { num($0.outputTokens) }
                 .width(min: w("Output", rows.map { fmt($0.outputTokens) }))
             TableColumn("Cached", value: \.cachedTokens) { num($0.cachedTokens) }
                 .width(min: w("Cached", rows.map { fmt($0.cachedTokens) }))
+            // Cache writes / cost are KIX-only; a conditional `if` here
+            // confuses Table's generic inference, so the columns always
+            // exist and are hidden when the source doesn't report them.
+            TableColumn("Cache write", value: \.cacheWriteTokens) {
+                num($0.cacheWriteTokens)
+            }
+            .width(min: w("Cache write", rows.map { fmt($0.cacheWriteTokens) }))
+            .defaultVisibility(showsCacheWrites(snap) ? .visible : .hidden)
             TableColumn("Reasoning", value: \.reasoningTokens) { num($0.reasoningTokens) }
                 .width(min: w("Reasoning", rows.map { fmt($0.reasoningTokens) }))
         }
@@ -167,8 +212,14 @@ struct SourceDetailView: View {
 
     private func fmt(_ value: Int) -> String { model.formatter.string(value) }
 
+    private func cash(_ value: Double) -> String { model.formatter.currency(value) }
+
     private func num(_ value: Int) -> some View {
         Text(fmt(value)).scaledFont(.body).monospacedDigit()
+    }
+
+    private func money(_ value: Double) -> some View {
+        Text(cash(value)).scaledFont(.body).monospacedDigit()
     }
 
     private func w(_ header: String, _ contents: [String]) -> CGFloat {

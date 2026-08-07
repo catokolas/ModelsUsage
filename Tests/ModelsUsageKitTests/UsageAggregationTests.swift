@@ -33,6 +33,25 @@ struct UsageAggregationTests {
     }
 
     @Test
+    func preservesCostAndCacheWritesAcrossBuckets() {
+        let rows = [
+            UsageRow(date: "2026-06-19", model: "opus", inputTokens: 1,
+                     cacheWriteTokens: 100, costUSD: 0.25),
+            UsageRow(date: "2026-06-20", model: "opus", inputTokens: 1,
+                     cacheWriteTokens: 20, costUSD: 0.1),
+        ]
+        let snap = UsageAggregation.snapshot(
+            kind: .kix, daySeries: rows,
+            range: range("2026-06-01", "2026-06-30"), granularity: .month)
+
+        #expect(snap.series.count == 1)
+        #expect(snap.series.first?.cacheWriteTokens == 120)
+        #expect(snap.totals.cacheWriteTokens == 120)
+        #expect(abs(snap.totals.costUSD - 0.35) < 1e-9)
+        #expect(abs((snap.byModel.first?.costUSD ?? 0) - 0.35) < 1e-9)
+    }
+
+    @Test
     func bucketsByMonth() {
         let snap = UsageAggregation.snapshot(
             kind: .kix, daySeries: daySeries,

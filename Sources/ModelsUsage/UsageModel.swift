@@ -47,6 +47,8 @@ final class UsageModel: ObservableObject {
     @Published private(set) var claudeAccount: ClaudeAccount = .unknown
     @Published private(set) var summary: [SummaryRow] = []
     @Published private(set) var loadState: LoadState = .idle
+    /// Last known USD→NOK rate, used by `formatter` for cost rendering.
+    @Published private(set) var usdToNok = ExchangeRateStore.fallbackUSDToNOK
     @Published private(set) var lastRefresh: Date?
     @Published var selectedTab: Tab = .summary {
         didSet {
@@ -66,6 +68,9 @@ final class UsageModel: ObservableObject {
     private let httpClient: any HTTPClient = URLSessionHTTPClient()
     private let claudeCache = FileAggCache(name: "claude")
     private let codexCache = FileAggCache(name: "codex")
+    /// USD→NOK rate for cost rendering in the Norwegian number format.
+    /// Fetched at most once a day; see `ExchangeRateStore`.
+    private lazy var exchangeRates = ExchangeRateStore(client: httpClient)
 
     private var refreshTimer: Timer?
     private var started = false
@@ -124,6 +129,19 @@ final class UsageModel: ObservableObject {
     func setNumberFormat(_ format: NumberFormat) {
         settings.numberFormat = format
         saveSettings()
+        // Switching to the Norwegian format means costs are now shown in
+        // kroner — make sure we have a rate for them.
+        Task { await refreshExchangeRateIfNeeded() }
+    }
+
+    /// Costs render in kroner only in the Norwegian number format, so the
+    /// rate is fetched only then — and the store itself hits the network
+    /// at most once a day.
+    private func refreshExchangeRateIfNeeded() async {
+        guard CompactNumberFormatter(settings.numberFormat).style == .no
+        else { return }
+        let rate = await exchangeRates.usdToNok()
+        if rate != usdToNok { usdToNok = rate }
     }
 
     /// Options offered by the refresh-interval control.
@@ -206,7 +224,7 @@ final class UsageModel: ObservableObject {
     }
 
     var formatter: CompactNumberFormatter {
-        CompactNumberFormatter(settings.numberFormat)
+        CompactNumberFormatter(settings.numberFormat, usdToNok: usdToNok)
     }
 
     func isActive(_ kind: SourceKind) -> Bool { settings.isActive(kind) }
@@ -288,6 +306,8 @@ final class UsageModel: ObservableObject {
     func refresh(forced: Bool) async {
         loadState = .loading
         let settings = self.settings
+
+        await refreshExchangeRateIfNeeded()
 
         // Resolve KIX's year-to-date day series, fetching at most one
         // request and only when needed.
@@ -418,12 +438,14 @@ final class UsageModel: ObservableObject {
         let today = DateMath.isoDay(now)
         let rows = daySeries.filter { $0.date == today }
         let billed = rows.reduce(0) { $0 + $1.billedTokens }
+        let cost = rows.reduce(0.0) { $0 + $1.costUSD }
         let top = rows.max { $0.billedTokens < $1.billedTokens }?.model
         return UsageWindow(
             tokensUsed: billed,
             quotaTokens: nil,
             resetEpoch: DateMath.endOfDay(now),
             lastModel: top,
+            costUSD: cost > 0 ? cost : nil,
             label: "Today")
     }
 }

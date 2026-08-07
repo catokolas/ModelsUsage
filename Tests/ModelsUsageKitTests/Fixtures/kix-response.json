@@ -4,12 +4,12 @@
   "from": "2026-06-01T00:00:00Z",
   "to": "2026-06-20T23:59:59Z",
   "series": [
-    { "date": "2026-06-19", "model": "claude-3-opus", "requests": 3, "input_tokens": 1000, "output_tokens": 500, "cached_tokens": 200, "reasoning_tokens": 0 },
-    { "date": "2026-06-20", "model": "claude-3-opus", "requests": 2, "input_tokens": 400, "output_tokens": 100, "cached_tokens": 50, "reasoning_tokens": 0 },
+    { "date": "2026-06-19", "model": "claude-3-opus", "requests": 3, "input_tokens": 1000, "output_tokens": 500, "cached_tokens": 200, "reasoning_tokens": 0, "cache_write_tokens": 300, "cost_usd": 0.25 },
+    { "date": "2026-06-20", "model": "claude-3-opus", "requests": 2, "input_tokens": 400, "output_tokens": 100, "cached_tokens": 50, "reasoning_tokens": 0, "cache_write_tokens": 20, "cost_usd": 0.1 },
     { "date": "2026-06-20", "model": "gpt-5", "requests": 1, "input_tokens": 10, "output_tokens": 5, "cached_tokens": 0, "reasoning_tokens": 2 }
   ],
   "by_model": [
-    { "model": "claude-3-opus", "requests": 5, "input_tokens": 1400, "output_tokens": 600, "cached_tokens": 250, "reasoning_tokens": 0 },
+    { "model": "claude-3-opus", "requests": 5, "input_tokens": 1400, "output_tokens": 600, "cached_tokens": 250, "reasoning_tokens": 0, "cache_write_tokens": 320, "cost_usd": 0.35 },
     { "model": "gpt-5", "requests": 1, "input_tokens": 10, "output_tokens": 5, "cached_tokens": 0, "reasoning_tokens": 2 }
   ]
 }

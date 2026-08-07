@@ -26,7 +26,7 @@ public final class FileAggCache: @unchecked Sendable {
 
     /// Bump when the row shape or parsing logic changes, to invalidate
     /// stale on-disk caches.
-    private static let version = 1
+    private static let version = 2
 
     private struct Persisted: Codable {
         var version: Int

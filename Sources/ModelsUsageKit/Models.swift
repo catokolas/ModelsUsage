@@ -61,6 +61,10 @@ public struct UsageRow: Codable, Equatable, Sendable, Identifiable {
     public var outputTokens: Int
     public var cachedTokens: Int
     public var reasoningTokens: Int
+    /// Tokens written to the prompt cache. Only KIX reports this.
+    public var cacheWriteTokens: Int
+    /// Provider-reported cost in USD. Only KIX reports this; 0 elsewhere.
+    public var costUSD: Double
 
     public init(
         date: String,
@@ -69,7 +73,9 @@ public struct UsageRow: Codable, Equatable, Sendable, Identifiable {
         inputTokens: Int = 0,
         outputTokens: Int = 0,
         cachedTokens: Int = 0,
-        reasoningTokens: Int = 0
+        reasoningTokens: Int = 0,
+        cacheWriteTokens: Int = 0,
+        costUSD: Double = 0
     ) {
         self.date = date
         self.model = model
@@ -78,6 +84,8 @@ public struct UsageRow: Codable, Equatable, Sendable, Identifiable {
         self.outputTokens = outputTokens
         self.cachedTokens = cachedTokens
         self.reasoningTokens = reasoningTokens
+        self.cacheWriteTokens = cacheWriteTokens
+        self.costUSD = costUSD
     }
 
     public var id: String { date + "\u{0}" + model }
@@ -92,6 +100,7 @@ public struct UsageRow: Codable, Equatable, Sendable, Identifiable {
     public var hasUsage: Bool {
         inputTokens != 0 || outputTokens != 0
             || cachedTokens != 0 || reasoningTokens != 0
+            || cacheWriteTokens != 0
     }
 
     public mutating func add(_ other: UsageRow) {
@@ -100,6 +109,8 @@ public struct UsageRow: Codable, Equatable, Sendable, Identifiable {
         outputTokens += other.outputTokens
         cachedTokens += other.cachedTokens
         reasoningTokens += other.reasoningTokens
+        cacheWriteTokens += other.cacheWriteTokens
+        costUSD += other.costUSD
     }
 }
 
@@ -110,19 +121,25 @@ public struct UsageTotals: Codable, Equatable, Sendable {
     public var outputTokens: Int
     public var cachedTokens: Int
     public var reasoningTokens: Int
+    public var cacheWriteTokens: Int
+    public var costUSD: Double
 
     public init(
         requests: Int = 0,
         inputTokens: Int = 0,
         outputTokens: Int = 0,
         cachedTokens: Int = 0,
-        reasoningTokens: Int = 0
+        reasoningTokens: Int = 0,
+        cacheWriteTokens: Int = 0,
+        costUSD: Double = 0
     ) {
         self.requests = requests
         self.inputTokens = inputTokens
         self.outputTokens = outputTokens
         self.cachedTokens = cachedTokens
         self.reasoningTokens = reasoningTokens
+        self.cacheWriteTokens = cacheWriteTokens
+        self.costUSD = costUSD
     }
 
     public static let zero = UsageTotals()
@@ -133,6 +150,8 @@ public struct UsageTotals: Codable, Equatable, Sendable {
         outputTokens += row.outputTokens
         cachedTokens += row.cachedTokens
         reasoningTokens += row.reasoningTokens
+        cacheWriteTokens += row.cacheWriteTokens
+        costUSD += row.costUSD
     }
 
     /// Sum the totals of a row collection.
