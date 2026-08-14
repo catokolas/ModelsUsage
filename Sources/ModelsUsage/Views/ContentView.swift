@@ -3,6 +3,7 @@ import ModelsUsageKit
 
 struct ContentView: View {
     @EnvironmentObject private var model: UsageModel
+    @Environment(\.controlActiveState) private var controlActiveState
 
     var body: some View {
         VStack(spacing: 0) {
@@ -95,15 +96,36 @@ struct ContentView: View {
 
     /// Range presets as a row of buttons (Today / This Week / …); the
     /// active one is highlighted. Custom is intentionally omitted.
+    ///
+    /// Hand-drawn instead of `.buttonStyle(.bordered)` + `.tint`: a native
+    /// bordered button's tint desaturates to the same gray as its default
+    /// bezel when the window loses key status, making the selected preset
+    /// indistinguishable from the rest. Here the unselected buttons stay
+    /// unfilled, so the fill-vs-no-fill cue survives regardless of focus;
+    /// the fill color itself still follows `controlActiveState` so it
+    /// dims to the same gray (`unemphasizedSelectedContentBackgroundColor`)
+    /// that the segmented tab bar below uses when the window isn't key.
     private var rangeButtons: some View {
         HStack(spacing: 4) {
             ForEach(RangePreset.allCases.filter { $0 != .custom }, id: \.self) { preset in
+                let selected = model.settings.preset == preset
+                let isKey = controlActiveState == .key
                 Button(preset.label) {
                     model.settings.preset = preset
                     model.persistAndRefresh()
                 }
-                .buttonStyle(.bordered)
-                .tint(model.settings.preset == preset ? .accentColor : nil)
+                .buttonStyle(.plain)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .foregroundStyle(selected && isKey ? Color.white : Color.primary)
+                .background(
+                    selected
+                        ? (isKey ? Color.accentColor : Color(nsColor: .unemphasizedSelectedContentBackgroundColor))
+                        : Color.clear,
+                    in: RoundedRectangle(cornerRadius: 6))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 6)
+                        .strokeBorder(Color(nsColor: .separatorColor), lineWidth: selected ? 0 : 1))
             }
         }
     }
