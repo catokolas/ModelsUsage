@@ -165,6 +165,7 @@ struct ClaudeSourceTests {
         #expect(window.quotaTokens == nil)
         #expect(window.fractionUsed == nil)
         #expect(window.planLabel == "Enterprise · Acme")
+        #expect(window.label == "Usage-based")
         // opus, $5/$25 in/out, cache write 5m 1.25× = 6.25, read 0.1× = 0.5.
         // msg1 (100·5 + 50·25 + 4·6.25 + 10·0.5) + msg2 (200·5 + 80·25)
         // = 1780 + 3000 = 4780 / 1e6 = 0.00478
@@ -185,6 +186,7 @@ struct ClaudeSourceTests {
         #expect(window.quotaTokens == 1000)
         #expect(window.costUSD == nil)
         #expect(window.planLabel == "Max")
+        #expect(window.label == "5-hour window")
     }
 
     @Test

@@ -216,9 +216,13 @@ public struct ClaudeSource: UsageSource {
         let usageBased = account.usageBased
         let quota = (!usageBased && quotaTokens > 0) ? quotaTokens : nil
         let badge = account.badgeText
+        // The rolling 5-hour bucketing itself still applies in both modes —
+        // only the label changes, since "window" implies a fixed cap that
+        // usage-based (Enterprise) accounts don't have.
+        let label = usageBased ? "Usage-based" : "5-hour window"
 
         guard !msgs.isEmpty else {
-            return UsageWindow(quotaTokens: quota, planLabel: badge, label: "5-hour window")
+            return UsageWindow(quotaTokens: quota, planLabel: badge, label: label)
         }
         msgs.sort { $0.epoch < $1.epoch }
 
@@ -227,7 +231,7 @@ public struct ClaudeSource: UsageSource {
         let resetEpoch = blockStart + block
 
         if nowEpoch >= resetEpoch {
-            return UsageWindow(quotaTokens: quota, planLabel: badge, label: "5-hour window")
+            return UsageWindow(quotaTokens: quota, planLabel: badge, label: label)
         }
 
         var used = 0.0
@@ -245,7 +249,7 @@ public struct ClaudeSource: UsageSource {
             lastModel: lastModel,
             planLabel: badge,
             costUSD: usageBased ? cost : nil,
-            label: "5-hour window")
+            label: label)
     }
 
     // MARK: - Per-file day aggregate
