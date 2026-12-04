@@ -43,7 +43,9 @@ Plus `tools/` (release build script + Info.plist template) and
 ## Data sources (where usage comes from)
 
 - **KIX** — HTTP GET `<baseURL><usagePath>` with a Bearer token;
-  decodes `{ series[], by_model[], ... }`. See `KixSource.swift`.
+  decodes `{ series[], by_model[], rlimits[], ... }`. `rlimits` (per-user
+  resource limits, see `ResourceLimit.swift`) is optional — older servers
+  omit it. See `KixSource.swift`.
 - **Claude** — `~/.claude/projects/*/*.jsonl`, assistant `usage`
   events. 5h rolling-window card is cost-weighted. See `ClaudeSource.swift`.
 - **Codex** — `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl`. Model

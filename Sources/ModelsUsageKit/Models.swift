@@ -185,6 +185,9 @@ public struct UsageWindow: Sendable, Equatable {
     /// Estimated USD spent in the window. Set for usage-based (Enterprise)
     /// Claude accounts, where a fixed quota gauge would be meaningless.
     public var costUSD: Double?
+    /// The user's own server-side resource limits (KIX only), shown as
+    /// extra gauges on the card. Empty when none apply.
+    public var limits: [ResourceLimit]
     /// Short descriptor, e.g. "5-hour window".
     public var label: String
 
@@ -196,8 +199,10 @@ public struct UsageWindow: Sendable, Equatable {
         rateLimitPercent: Double? = nil,
         planLabel: String? = nil,
         costUSD: Double? = nil,
+        limits: [ResourceLimit] = [],
         label: String = ""
     ) {
+        self.limits = limits
         self.tokensUsed = tokensUsed
         self.quotaTokens = quotaTokens
         self.resetEpoch = resetEpoch
@@ -230,6 +235,10 @@ public struct SourceSnapshot: Sendable, Equatable {
     public var window: UsageWindow?
     /// Non-nil when the refresh failed; series/totals are then empty.
     public var error: String?
+    /// Server-side resource limits (KIX only) for every user owning a
+    /// selected key, including the bearer user's own. Independent of the
+    /// date range.
+    public var rlimits: [ResourceLimit]
 
     public init(
         kind: SourceKind,
@@ -240,8 +249,10 @@ public struct SourceSnapshot: Sendable, Equatable {
         to: Date,
         granularity: Granularity,
         window: UsageWindow? = nil,
-        error: String? = nil
+        error: String? = nil,
+        rlimits: [ResourceLimit] = []
     ) {
+        self.rlimits = rlimits
         self.kind = kind
         self.series = series
         self.byModel = byModel

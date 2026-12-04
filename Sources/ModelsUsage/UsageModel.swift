@@ -90,7 +90,12 @@ final class UsageModel: ObservableObject {
     /// In-memory cache of KIX's year-to-date day series, so changing the
     /// range/granularity/tab re-derives locally instead of re-hitting the
     /// rate-limited KIX API (max ~10 requests / 60s).
-    private var kixCache: (series: [UsageRow], at: Date)?
+    /// The resource limits from the same response are cached alongside;
+    /// they are current as of `at`. `config` and `token` record what the
+    /// data was fetched with, so a settings change invalidates it.
+    private var kixCache: (
+        series: [UsageRow], rlimits: [ResourceLimit],
+        config: KixSettings, token: String?, at: Date)?
     /// Minimum spacing between actual KIX fetches, even when forced.
     private let kixMinFetchInterval: TimeInterval = 6
 
@@ -313,7 +318,7 @@ final class UsageModel: ObservableObject {
         // request and only when needed.
         let kix = settings.isActive(.kix)
             ? await resolveKixYearSeries(forced: forced, settings: settings)
-            : (series: [UsageRow](), error: nil as String?)
+            : (series: [UsageRow](), rlimits: [ResourceLimit](), error: nil as String?)
 
         let claudeCache = self.claudeCache
         let codexCache = self.codexCache
@@ -321,7 +326,7 @@ final class UsageModel: ObservableObject {
         let result = await Task.detached(priority: .userInitiated) {
             await Self.computeRefresh(
                 settings: settings,
-                kixSeries: kix.series, kixError: kix.error,
+                kixSeries: kix.series, kixRlimits: kix.rlimits, kixError: kix.error,
                 claudeCache: claudeCache, codexCache: codexCache)
         }.value
 
@@ -338,18 +343,26 @@ final class UsageModel: ObservableObject {
     /// cached series (showing stale data beats erroring on a rate-limit).
     private func resolveKixYearSeries(
         forced: Bool, settings: ModelsUsageKit.Settings
-    ) async -> (series: [UsageRow], error: String?) {
+    ) async -> (series: [UsageRow], rlimits: [ResourceLimit], error: String?) {
         let now = Date()
+        // Already in memory whenever a cache exists (it was needed to fill
+        // it), so this never adds a Keychain prompt on the reuse path.
+        let token = await currentToken()
+        // Cached data belongs to one server/key filter/token. After any of
+        // them changes, drop it — so we fetch now instead of showing the
+        // old server's data, and never fall back to it on error.
+        if let cache = kixCache, cache.config != settings.kix || cache.token != token {
+            kixCache = nil
+        }
         if let cache = kixCache {
             let age = now.timeIntervalSince(cache.at)
             // Reuse cache for any non-forced call, or when a forced call
             // arrives within the min-interval throttle window.
             if !forced || age < kixMinFetchInterval {
-                return (cache.series, nil)
+                return (cache.series, cache.rlimits, nil)
             }
         }
 
-        let token = await currentToken()
         let httpClient = self.httpClient
         let yearRange = DateRange(
             from: DateMath.startOfYear(now), to: DateMath.endOfDay(now))
@@ -361,16 +374,17 @@ final class UsageModel: ObservableObject {
 
         if let error = snap.error {
             // Keep showing the last good data if we have it.
-            if let cache = kixCache { return (cache.series, nil) }
-            return ([], error)
+            if let cache = kixCache { return (cache.series, cache.rlimits, nil) }
+            return ([], [], error)
         }
-        kixCache = (snap.series, now)
-        return (snap.series, nil)
+        kixCache = (snap.series, snap.rlimits, settings.kix, token, now)
+        return (snap.series, snap.rlimits, nil)
     }
 
     private static func computeRefresh(
         settings: ModelsUsageKit.Settings,
         kixSeries: [UsageRow],
+        kixRlimits: [ResourceLimit],
         kixError: String?,
         claudeCache: FileAggCache,
         codexCache: FileAggCache
@@ -395,11 +409,13 @@ final class UsageModel: ObservableObject {
         // view for the current range/granularity is derived locally.
         if active.contains(.kix) {
             daySeries[.kix] = kixSeries
-            let window = kixTodayWindow(from: kixSeries, now: now)
+            let window = kixTodayWindow(
+                from: kixSeries, limits: kixRlimits.filter(\.isOwn), now: now)
             windows[.kix] = window
             snaps[.kix] = UsageAggregation.snapshot(
                 kind: .kix, daySeries: kixSeries, range: range,
-                granularity: gran, window: window, error: kixError)
+                granularity: gran, window: window, error: kixError,
+                rlimits: kixRlimits)
         }
         if active.contains(.claude) {
             claudeAccount = ClaudeAccount.load()
@@ -431,9 +447,10 @@ final class UsageModel: ObservableObject {
     }
 
     /// KIX "today so far" card derived from the year day-series (no extra
-    /// HTTP call): billed tokens whose bucket is today.
+    /// HTTP call): billed tokens whose bucket is today, plus the user's
+    /// own resource limits from the same response.
     private static func kixTodayWindow(
-        from daySeries: [UsageRow], now: Date
+        from daySeries: [UsageRow], limits: [ResourceLimit], now: Date
     ) -> UsageWindow {
         let today = DateMath.isoDay(now)
         let rows = daySeries.filter { $0.date == today }
@@ -446,6 +463,7 @@ final class UsageModel: ObservableObject {
             resetEpoch: DateMath.endOfDay(now),
             lastModel: top,
             costUSD: cost > 0 ? cost : nil,
+            limits: limits,
             label: "Today")
     }
 }

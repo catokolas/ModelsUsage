@@ -57,6 +57,14 @@ struct UsageCardView: View {
             Text(detail(now: now))
                 .scaledFont(.caption)
                 .foregroundStyle(.secondary)
+
+            // Server-side resource limits (KIX), one gauge per period.
+            if !window.limits.isEmpty {
+                Divider().padding(.vertical, 2)
+                ForEach(window.limits) { limit in
+                    ResourceLimitView(limit: limit, formatter: formatter, now: now)
+                }
+            }
         }
         .padding(12)
         // On Summary, fill the cell so sibling cards share one height.

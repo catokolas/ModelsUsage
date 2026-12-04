@@ -10,7 +10,10 @@ sources:
 It shows a dashboard window (Summary plus a tab per source, with
 day/month/year tables and totals) and a menu-bar item for a quick
 glance. Live cards show your current usage windows: Claude's rolling
-5-hour block, Codex's current window, and KIX's "today so far".
+5-hour block, Codex's current window, and KIX's "today so far". When
+the KIX server reports resource limits for your account, the KIX card
+also shows a gauge per limit period (cost and/or requests used, and when
+the window resets), and the menu bar shows the limit closest to its cap.
 
 ![Summary tab — live KIX, Claude Code, and Codex usage-window cards above a per-source, per-model table with Today / This Week / This Month / This Year totals](app-example-summary.png)
 

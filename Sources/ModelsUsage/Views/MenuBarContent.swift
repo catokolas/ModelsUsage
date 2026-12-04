@@ -57,6 +57,13 @@ struct MenuBarContent: View {
         if let frac = window.fractionUsed {
             return "\(kind.displayName): \(Int((frac * 100).rounded()))% of quota"
         }
-        return "\(kind.displayName): \(f.string(window.tokensUsed)) tokens"
+        var text = "\(kind.displayName): \(f.string(window.tokensUsed)) tokens"
+        // Append the KIX limit closest to its cap, e.g. "· 13% of 1 month limit".
+        if let limit = ResourceLimit.tightest(window.limits) {
+            text += limit.exceeded
+                ? " · \(limit.period) limit reached"
+                : " · \(Int((limit.fractionUsed * 100).rounded()))% of \(limit.period) limit"
+        }
+        return text
     }
 }

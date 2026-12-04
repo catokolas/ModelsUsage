@@ -3,6 +3,11 @@
   "granularity": "day",
   "from": "2026-06-01T00:00:00Z",
   "to": "2026-06-20T23:59:59Z",
+  "rlimits": [
+    { "period": "1 month", "window_start": "2026-06-01T00:00:00+02:00", "window_end": "2026-07-01T00:00:00+02:00", "cost_used_usd": 12.5, "cost_limit_usd": 100.0, "requests_used": 420, "requests_limit": 50000, "exceeded": false },
+    { "owner_username": "ola.normann@uib.no", "period": "1 day", "window_start": "2026-06-20T08:00:00+02:00", "window_end": "2026-06-21T00:00:00+02:00", "cost_used_usd": null, "cost_limit_usd": null, "requests_used": 10, "requests_limit": 10, "exceeded": true },
+    { "period": "1 week", "window_start": "not-a-date", "window_end": "2026-06-22T00:00:00+02:00", "requests_used": 1, "requests_limit": 2, "exceeded": false }
+  ],
   "series": [
     { "date": "2026-06-19", "model": "claude-3-opus", "requests": 3, "input_tokens": 1000, "output_tokens": 500, "cached_tokens": 200, "reasoning_tokens": 0, "cache_write_tokens": 300, "cost_usd": 0.25 },
     { "date": "2026-06-20", "model": "claude-3-opus", "requests": 2, "input_tokens": 400, "output_tokens": 100, "cached_tokens": 50, "reasoning_tokens": 0, "cache_write_tokens": 20, "cost_usd": 0.1 },

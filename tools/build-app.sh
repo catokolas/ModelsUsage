@@ -102,21 +102,20 @@ BUILD_DIR="$REPO_ROOT/build"
 rm -rf "$BUILD_DIR"
 mkdir -p "$BUILD_DIR"
 
-echo "==> swift build (release, universal arm64 + x86_64)…"
-swift build \
-  -c release \
-  --arch arm64 \
-  --arch x86_64 \
-  --product ModelsUsage
+SWIFT_BUILD_ARGS=(-c release --arch arm64 --arch x86_64)
 
-# SwiftPM places the universal binary under .build/apple/Products/Release.
-EXEC_SRC="$REPO_ROOT/.build/apple/Products/Release/ModelsUsage"
+echo "==> swift build (release, universal arm64 + x86_64)…"
+swift build "${SWIFT_BUILD_ARGS[@]}" --product ModelsUsage
+
+# Ask SwiftPM where it put the binary rather than guessing: the output
+# directory differs between toolchains (.build/apple/Products/Release on
+# older ones, .build/out/Products/Release on newer), and a stale binary
+# left in the old location by an earlier toolchain would otherwise be
+# packaged silently instead of the fresh build.
+BIN_DIR="$(swift build "${SWIFT_BUILD_ARGS[@]}" --show-bin-path)"
+EXEC_SRC="$BIN_DIR/ModelsUsage"
 if [[ ! -x "$EXEC_SRC" ]]; then
-  # Apple Silicon-only builds end up under .build/release.
-  EXEC_SRC="$REPO_ROOT/.build/release/ModelsUsage"
-fi
-if [[ ! -x "$EXEC_SRC" ]]; then
-  echo "ERROR: built executable not found at expected locations" >&2
+  echo "ERROR: built executable not found at $EXEC_SRC" >&2
   exit 3
 fi
 echo "==> Built executable: $EXEC_SRC"

@@ -12,7 +12,8 @@ public enum UsageAggregation {
         range: DateRange,
         granularity: Granularity,
         window: UsageWindow? = nil,
-        error: String? = nil
+        error: String? = nil,
+        rlimits: [ResourceLimit] = []
     ) -> SourceSnapshot {
         let fromDay = DateMath.isoDay(range.from)
         let toDay = DateMath.isoDay(range.to)
@@ -40,6 +41,7 @@ public enum UsageAggregation {
             to: range.to,
             granularity: granularity,
             window: window,
-            error: error)
+            error: error,
+            rlimits: rlimits)
     }
 }

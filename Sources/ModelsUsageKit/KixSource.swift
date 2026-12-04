@@ -4,7 +4,8 @@ import Foundation
 ///
 /// GETs `<baseURL><usagePath>` with `Authorization: Bearer <token>` and
 /// query parameters `granularity`, `from`, `to`, and repeated `key=`,
-/// decoding the `{ series[], by_model[], keys[] }` response.
+/// decoding the `{ series[], by_model[], keys[], rlimits[] }` response.
+/// `rlimits` is absent from older servers and decodes as empty.
 public struct KixSource: UsageSource {
     public let kind: SourceKind = .kix
 
@@ -28,6 +29,22 @@ public struct KixSource: UsageSource {
         var keys: [String]?
         var series: [Row]?
         var byModel: [Row]?
+        var rlimits: [Rlimit]?
+    }
+
+    /// One entry of `rlimits`. Timestamps stay strings here and are
+    /// parsed by `DateMath.parseTimestamp`, which accepts the server's
+    /// `+01:00`-style offsets.
+    private struct Rlimit: Decodable {
+        var ownerUsername: String?
+        var period: String?
+        var windowStart: String?
+        var windowEnd: String?
+        var costUsedUsd: Double?
+        var costLimitUsd: Double?
+        var requestsUsed: Int?
+        var requestsLimit: Int?
+        var exceeded: Bool?
     }
 
     private struct Row: Decodable {
@@ -72,7 +89,8 @@ public struct KixSource: UsageSource {
                 totals: UsageTotals.summing(series),
                 from: range.from,
                 to: range.to,
-                granularity: granularity)
+                granularity: granularity,
+                rlimits: (response.rlimits ?? []).compactMap(Self.mapRlimit))
         } catch let error as SourceError {
             return .failed(.kix, range: range, granularity: granularity,
                            error: error.message)
@@ -97,6 +115,7 @@ public struct KixSource: UsageSource {
             resetEpoch: DateMath.endOfDay(now),
             lastModel: topModel,
             costUSD: totals.costUSD > 0 ? totals.costUSD : nil,
+            limits: (response.rlimits ?? []).compactMap(Self.mapRlimit).filter(\.isOwn),
             label: "Today")
     }
 
@@ -165,6 +184,25 @@ public struct KixSource: UsageSource {
             reasoningTokens: row.reasoningTokens ?? 0,
             cacheWriteTokens: row.cacheWriteTokens ?? 0,
             costUSD: row.costUsd ?? 0)
+    }
+
+    /// Map a wire entry, dropping any without a period or parseable window
+    /// (a malformed entry shouldn't hide the rest of the response).
+    private static func mapRlimit(_ r: Rlimit) -> ResourceLimit? {
+        guard let period = r.period,
+              let start = r.windowStart.flatMap(DateMath.parseTimestamp),
+              let end = r.windowEnd.flatMap(DateMath.parseTimestamp)
+        else { return nil }
+        return ResourceLimit(
+            ownerUsername: r.ownerUsername,
+            period: period,
+            windowStart: start,
+            windowEnd: end,
+            costUsedUSD: r.costUsedUsd,
+            costLimitUSD: r.costLimitUsd,
+            requestsUsed: r.requestsUsed,
+            requestsLimit: r.requestsLimit,
+            exceeded: r.exceeded ?? false)
     }
 
     private static func iso(_ date: Date) -> String {

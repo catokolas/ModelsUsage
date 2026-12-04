@@ -61,6 +61,57 @@ struct KixSourceTests {
     }
 
     @Test
+    func decodesResourceLimits() async throws {
+        let client = RecordingHTTPClient(returning: try fixtureData(), status: 200)
+        let source = KixSource(
+            client: client, config: { KixSettings() }, token: { "tok" })
+
+        let snap = await source.snapshot(range: range(), granularity: .day)
+
+        // The entry with an unparseable window is dropped; the rest stay.
+        #expect(snap.rlimits.count == 2)
+
+        let own = try #require(snap.rlimits.first { $0.isOwn })
+        #expect(own.period == "1 month")
+        #expect(own.windowStart == DateMath.parseTimestamp("2026-05-31T22:00:00Z"))
+        #expect(own.windowEnd == DateMath.parseTimestamp("2026-06-30T22:00:00Z"))
+        #expect(own.costUsedUSD == 12.5)
+        #expect(own.costLimitUSD == 100)
+        #expect(own.requestsUsed == 420)
+        #expect(own.requestsLimit == 50000)
+        #expect(!own.exceeded)
+
+        let other = try #require(snap.rlimits.first { !$0.isOwn })
+        #expect(other.ownerUsername == "ola.normann@uib.no")
+        #expect(other.costUsedUSD == nil)
+        #expect(other.costLimitUSD == nil)
+        #expect(other.exceeded)
+    }
+
+    @Test
+    func missingResourceLimitsDecodeAsEmpty() async throws {
+        // Servers before the rlimits extension omit the field entirely.
+        let json = #"{ "series": [], "by_model": [] }"#
+        let client = RecordingHTTPClient(returning: Data(json.utf8), status: 200)
+        let source = KixSource(
+            client: client, config: { KixSettings() }, token: { "tok" })
+
+        let snap = await source.snapshot(range: range(), granularity: .day)
+        #expect(snap.error == nil)
+        #expect(snap.rlimits.isEmpty)
+    }
+
+    @Test
+    func todayWindowCarriesOwnLimitsOnly() async throws {
+        let client = RecordingHTTPClient(returning: try fixtureData(), status: 200)
+        let source = KixSource(
+            client: client, config: { KixSettings() }, token: { "tok" })
+
+        let window = try #require(await source.todayWindow())
+        #expect(window.limits.map(\.period) == ["1 month"])
+    }
+
+    @Test
     func todayWindowCarriesCost() async throws {
         let client = RecordingHTTPClient(returning: try fixtureData(), status: 200)
         let source = KixSource(

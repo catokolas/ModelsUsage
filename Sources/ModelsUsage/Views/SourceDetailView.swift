@@ -43,6 +43,23 @@ struct SourceDetailView: View {
             if kind == .claude, model.claudeAccount.plan != .unknown {
                 accountRow(model.claudeAccount)
             }
+            // Admins filtering on other users' keys also get those users'
+            // limits; the bearer user's own are already on the card above.
+            let otherLimits = snap.rlimits.filter { !$0.isOwn }
+            if !otherLimits.isEmpty {
+                sectionCard("Other users' limits") {
+                    TimelineView(.periodic(from: .now, by: 60)) { context in
+                        VStack(alignment: .leading, spacing: 10) {
+                            ForEach(otherLimits) { limit in
+                                ResourceLimitView(
+                                    limit: limit, formatter: model.formatter,
+                                    now: context.date, showOwner: true)
+                            }
+                        }
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
             totals(snap.totals)
             sectionCard("Top Models") {
                 topModels(snap)

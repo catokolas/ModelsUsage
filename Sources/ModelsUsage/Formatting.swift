@@ -13,11 +13,14 @@ func tableColumnWidth(
     return CGFloat(longest) * perChar * scale + 34
 }
 
-/// "2h 5m" / "4m 12s" / "now" style countdown from `now` to `date`.
+/// "3d 4h" / "2h 5m" / "4m 12s" / "now" style countdown from `now` to
+/// `date`. Days appear for long windows such as monthly KIX limits.
 func countdownString(to date: Date?, from now: Date) -> String? {
     guard let date else { return nil }
     let secs = Int(date.timeIntervalSince(now))
     if secs <= 0 { return "now" }
+    let d = secs / 86_400
+    if d > 0 { return "\(d)d \((secs % 86_400) / 3600)h" }
     let h = secs / 3600
     let m = (secs % 3600) / 60
     let s = secs % 60
