@@ -139,7 +139,7 @@ struct ClaudeSourceTests {
         let source = ClaudeSource(
             store: store(lines: lines, modified: "2026-06-20T11:00:00Z"), root: root)
         let now = DateMath.parseTimestamp("2026-06-20T11:00:00Z")!
-        let account = ClaudeAccount(plan: .enterprise, usageBased: true)
+        let account = ClaudeAccount(plan: .enterprise, billing: .usageBased)
 
         let window = source.sessionWindow(
             now: now, quotaTokens: 0, account: account)
@@ -156,7 +156,7 @@ struct ClaudeSourceTests {
             store: store(lines: lines, modified: "2026-06-20T12:00:00Z"), root: root)
         let now = DateMath.parseTimestamp("2026-06-20T11:30:00Z")!
         let account = ClaudeAccount(
-            plan: .enterprise, organizationName: "Acme", usageBased: true)
+            plan: .enterprise, organizationName: "Acme", billing: .usageBased)
 
         let window = source.sessionWindow(
             now: now, quotaTokens: 1000, account: account)
@@ -186,6 +186,27 @@ struct ClaudeSourceTests {
         #expect(window.quotaTokens == 1000)
         #expect(window.costUSD == nil)
         #expect(window.planLabel == "Max")
+        #expect(window.label == "5-hour window")
+    }
+
+    @Test
+    func seatBasedEnterpriseKeepsQuotaAndNoCost() async throws {
+        // Enterprise Education/Standard/Premium seats have a 5-hour
+        // allowance like Team, unlike usage-based Enterprise.
+        let source = ClaudeSource(
+            store: store(lines: lines, modified: "2026-06-20T12:00:00Z"), root: root)
+        let now = DateMath.parseTimestamp("2026-06-20T11:30:00Z")!
+        let account = ClaudeAccount(
+            plan: .enterprise, organizationName: "Acme",
+            seatTier: "enterprise_higher_ed", billing: .seatBased)
+
+        let window = source.sessionWindow(
+            now: now, quotaTokens: 1000, account: account)
+
+        #expect(window.quotaTokens == 1000)
+        #expect(window.fractionUsed != nil)
+        #expect(window.costUSD == nil)
+        #expect(window.planLabel == "Enterprise (Education) · Acme")
         #expect(window.label == "5-hour window")
     }
 

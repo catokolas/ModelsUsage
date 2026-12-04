@@ -209,11 +209,12 @@ public struct ClaudeSource: UsageSource {
             }
         }
 
-        // Usage-based plans (Enterprise) have no fixed 5h cap — ignore the
+        // Usage-based Enterprise seats have no 5h cap — ignore the
         // configured quota so the card shows raw usage + estimated spend
-        // instead of a meaningless percentage. Any other plan (incl. an
-        // undetected/unknown account) keeps the configured quota gauge.
-        let usageBased = account.usageBased
+        // instead of a meaningless percentage. Seat-based plans (Pro, Max,
+        // Team, Enterprise Standard/Premium/Education) and unknown accounts
+        // keep the configured quota gauge.
+        let usageBased = !account.hasSessionLimits
         let quota = (!usageBased && quotaTokens > 0) ? quotaTokens : nil
         let badge = account.badgeText
         // The rolling 5-hour bucketing itself still applies in both modes —

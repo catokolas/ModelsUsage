@@ -104,6 +104,14 @@ the number format. The bearer token is stored in the macOS Keychain;
 everything else lives in
 `~/Library/Application Support/ModelsUsage/settings.json`.
 
+Claude Code writes no limit data locally, so the Claude card's 5-hour
+gauge is measured against a quota you set. To line it up with your real
+limit, run `/usage` in Claude Code and enter its "Current session"
+percentage under **Calibrate from /usage** in the Claude settings. The
+quota is ignored for usage-based Enterprise seats, which have no session
+limit; seat-based plans (Pro, Max, Team, and Enterprise Standard,
+Premium and Education seats) use it.
+
 Use the menu-bar **Active sources** submenu to toggle KIX / Claude
 Code / Codex — the selection controls which tabs and summary rows show.
 

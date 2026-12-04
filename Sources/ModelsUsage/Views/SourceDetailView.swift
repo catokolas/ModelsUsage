@@ -76,15 +76,24 @@ struct SourceDetailView: View {
     /// Compact read-out of the detected Claude account: plan, org, seat
     /// tier, and whether usage-based billing / extra usage applies.
     private func accountRow(_ account: ClaudeAccount) -> some View {
-        var parts: [String] = ["Plan: \(account.plan.displayName)"]
+        var plan = account.plan.displayName
+        if let seat = account.seatDisplayName, !account.usageBased {
+            plan += " (\(seat))"
+        }
+        var parts: [String] = ["Plan: \(plan)"]
         if let org = account.organizationName, !org.isEmpty {
             parts.append(org)
         }
-        if let tier = account.seatTier, !tier.isEmpty {
-            parts.append("tier: \(tier)")
+        switch account.billing {
+        case .usageBased: parts.append("usage-based, no session limits")
+        case .seatBased:  parts.append("seat-based, 5-hour and weekly limits")
+        case .unknown:    break
         }
-        if account.usageBased { parts.append("usage-based") }
-        if account.hasExtraUsage { parts.append("extra usage enabled") }
+        if account.hasExtraUsage {
+            parts.append("extra usage enabled")
+        } else if account.extraUsageDisabledByOrg {
+            parts.append("extra usage disabled by organization")
+        }
         return HStack(spacing: 8) {
             Image(systemName: "person.crop.circle")
                 .foregroundStyle(.secondary)
@@ -97,6 +106,7 @@ struct SourceDetailView: View {
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
+        .help(account.seatTier.map { "Seat tier: \($0)" } ?? "")
     }
 
     private func totals(_ t: UsageTotals) -> some View {

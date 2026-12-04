@@ -20,16 +20,23 @@ public enum ClaudePlan: String, Codable, Sendable, Equatable {
         case .unknown:    return "Unknown"
         }
     }
+}
 
-    /// Pro/Max/Team bill against a fixed rolling 5-hour session quota, so the
-    /// "% of quota" gauge is meaningful. Enterprise is usage-based — there is
-    /// no fixed token cap — so we show consumption + estimated spend instead.
-    public var usesFixedSessionQuota: Bool {
-        switch self {
-        case .pro, .max, .team:        return true
-        case .enterprise, .free, .unknown: return false
-        }
-    }
+/// How a seat pays for usage, which decides what the Claude card can show.
+///
+/// - `seatBased`: a flat subscription with a per-seat allowance that resets
+///   on a rolling 5-hour window (and weekly). Pro, Max, Team, and
+///   seat-based Enterprise (Standard/Premium/Education seats). The quota
+///   gauge applies.
+/// - `usageBased`: Enterprise seats billed at API rates with no plan or
+///   seat-level limits. A quota gauge would be meaningless; the card
+///   shows usage and estimated spend instead.
+/// - `unknown`: no account info; treated like `seatBased` so the
+///   configured quota still applies.
+public enum ClaudeBilling: String, Codable, Sendable, Equatable {
+    case seatBased
+    case usageBased
+    case unknown
 }
 
 /// The locally-readable facts about the signed-in Claude account, parsed from
@@ -39,42 +46,76 @@ public enum ClaudePlan: String, Codable, Sendable, Equatable {
 public struct ClaudeAccount: Sendable, Equatable {
     public var plan: ClaudePlan
     public var organizationName: String?
+    /// Raw `seatTier`, e.g. "enterprise_higher_ed" or "max_20x".
     public var seatTier: String?
-    /// True when the seat is billed by usage rather than a flat subscription.
-    public var usageBased: Bool
+    public var billing: ClaudeBilling
     /// Whether the account can spend beyond its base allotment ("extra usage").
     public var hasExtraUsage: Bool
+    /// True when the organization has turned extra usage off, so hitting
+    /// the session/weekly limit means waiting for the reset.
+    public var extraUsageDisabledByOrg: Bool
 
     public init(
         plan: ClaudePlan = .unknown,
         organizationName: String? = nil,
         seatTier: String? = nil,
-        usageBased: Bool = false,
-        hasExtraUsage: Bool = false
+        billing: ClaudeBilling = .unknown,
+        hasExtraUsage: Bool = false,
+        extraUsageDisabledByOrg: Bool = false
     ) {
         self.plan = plan
         self.organizationName = organizationName
         self.seatTier = seatTier
-        self.usageBased = usageBased
+        self.billing = billing
         self.hasExtraUsage = hasExtraUsage
+        self.extraUsageDisabledByOrg = extraUsageDisabledByOrg
     }
 
     public static let unknown = ClaudeAccount()
 
-    /// Short label for the card badge, e.g. "Enterprise · University of Bergen"
-    /// or just "Max". Nil for an unknown/empty account so no badge is drawn.
+    /// True when the seat is billed by usage rather than a flat subscription.
+    public var usageBased: Bool { billing == .usageBased }
+
+    /// Whether usage counts against a rolling 5-hour session allowance, so
+    /// the configured quota gauge is meaningful. Only usage-based seats
+    /// have no such limit; unknown accounts keep the gauge.
+    public var hasSessionLimits: Bool { billing != .usageBased }
+
+    /// Human-readable seat type, e.g. "Education" for
+    /// "enterprise_higher_ed". Nil when the tier adds nothing beyond the
+    /// plan name (e.g. "pro", "max_20x") or is unrecognized.
+    public var seatDisplayName: String? {
+        guard let tier = seatTier?.lowercased(), !tier.isEmpty else { return nil }
+        if tier.contains("usage_based") { return "Usage-based" }
+        if tier.contains("higher_ed") || tier.contains("edu") { return "Education" }
+        if tier.contains("premium") { return "Premium" }
+        if tier.contains("standard") { return "Standard" }
+        return nil
+    }
+
+    /// Short label for the card badge, e.g. "Enterprise (Education) ·
+    /// University of Bergen" or just "Max". Nil for an unknown/empty
+    /// account so no badge is drawn. The usage-based seat type is left
+    /// out, as the card's own label already says "Usage-based".
     public var badgeText: String? {
         guard plan != .unknown else { return nil }
-        if let org = organizationName, !org.isEmpty {
-            return "\(plan.displayName) · \(org)"
+        var text = plan.displayName
+        if let seat = seatDisplayName, !usageBased {
+            text += " (\(seat))"
         }
-        return plan.displayName
+        if let org = organizationName, !org.isEmpty {
+            text += " · \(org)"
+        }
+        return text
     }
 
     // MARK: - Parsing
 
     private struct Wire: Decodable {
         var oauthAccount: OAuth?
+        /// Top-level; e.g. "org_level_disabled" when the organization has
+        /// turned extra usage off.
+        var cachedExtraUsageDisabledReason: String?
         struct OAuth: Decodable {
             var organizationType: String?
             var seatTier: String?
@@ -92,12 +133,17 @@ public struct ClaudeAccount: Sendable, Equatable {
 
         let type = oauth.organizationType?.lowercased() ?? ""
         let tier = oauth.seatTier?.lowercased() ?? ""
+        let plan = planFrom(organizationType: type, seatTier: tier)
+        let extraUsage = oauth.hasExtraUsageEnabled ?? false
         return ClaudeAccount(
-            plan: planFrom(organizationType: type, seatTier: tier),
+            plan: plan,
             organizationName: oauth.organizationName,
             seatTier: oauth.seatTier,
-            usageBased: tier.contains("usage_based"),
-            hasExtraUsage: oauth.hasExtraUsageEnabled ?? false)
+            billing: billingFrom(plan: plan, seatTier: tier),
+            hasExtraUsage: extraUsage,
+            extraUsageDisabledByOrg: !extraUsage
+                && (wire.cachedExtraUsageDisabledReason?.lowercased()
+                    .contains("org") ?? false))
     }
 
     /// Load and parse `~/.claude.json` (overridable for tests). Any failure
@@ -122,5 +168,13 @@ public struct ClaudeAccount: Sendable, Equatable {
         if haystack.contains("pro")        { return .pro }
         if haystack.contains("free")       { return .free }
         return .unknown
+    }
+
+    /// Only an explicit "usage_based" seat tier means no session limits.
+    /// Every other known plan — including Enterprise Standard, Premium and
+    /// Education seats — is seat-based with 5-hour and weekly allowances.
+    private static func billingFrom(plan: ClaudePlan, seatTier: String) -> ClaudeBilling {
+        if seatTier.contains("usage_based") { return .usageBased }
+        return plan == .unknown ? .unknown : .seatBased
     }
 }
