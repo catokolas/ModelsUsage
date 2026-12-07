@@ -127,6 +127,9 @@ APP="$BUILD_DIR/ModelsUsage.app"
 echo "==> Constructing ${APP}…"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$EXEC_SRC" "$APP/Contents/MacOS/ModelsUsage"
+# App icon (Dock, Finder, Cmd-Tab). Regenerate with
+# `swift tools/make-icon.swift` after changing the artwork.
+cp "$REPO_ROOT/tools/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 
 # Substitute Info.plist placeholders.
 sed -e "s/{{BUNDLE_ID}}/$BUNDLE_ID/g" \
