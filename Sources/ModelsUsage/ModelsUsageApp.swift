@@ -28,7 +28,8 @@ struct ModelsUsageApp: App {
             MenuBarContent()
                 .environmentObject(model)
         } label: {
-            Image(systemName: "chart.bar.fill")
+            // Bars + gauge, matching the app icon (template image).
+            Image(nsImage: MenuBarIcon.image)
         }
         .menuBarExtraStyle(.menu)
     }
