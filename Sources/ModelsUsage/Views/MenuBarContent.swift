@@ -37,6 +37,14 @@ struct MenuBarContent: View {
         Button("Open Dashboard") {
             NSApp.activate(ignoringOtherApps: true)
             openWindow(id: "main")
+            // openWindow no-ops on a minimized window — de-miniaturize
+            // explicitly. SwiftUI suffixes the NSWindow identifier, so
+            // match by prefix (same as MacSpoonsTweaks).
+            for window in NSApp.windows
+            where window.identifier?.rawValue.hasPrefix("main") == true
+                && window.isMiniaturized {
+                window.deminiaturize(nil)
+            }
         }
         Button("Refresh Now") {
             Task { await model.refreshNow() }

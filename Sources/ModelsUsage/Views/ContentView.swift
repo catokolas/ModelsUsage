@@ -4,6 +4,7 @@ import ModelsUsageKit
 struct ContentView: View {
     @EnvironmentObject private var model: UsageModel
     @Environment(\.controlActiveState) private var controlActiveState
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         VStack(spacing: 0) {
@@ -15,6 +16,12 @@ struct ContentView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        // Lets the app delegate reopen this window from a Dock click
+        // after it has been closed.
+        .onAppear {
+            let open = openWindow
+            AppDelegate.openMainWindow = { open(id: "main") }
+        }
     }
 
     // MARK: - Controls

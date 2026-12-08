@@ -39,9 +39,36 @@ struct ModelsUsageApp: App {
 /// `MenuBarExtra` stays available. `MenuBarExtra` alone does not prevent
 /// last-window-close termination.
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    /// SwiftUI's `openWindow(id: "main")`, captured by `ContentView` when
+    /// it first appears; the delegate can't reach the SwiftUI environment.
+    @MainActor static var openMainWindow: (() -> Void)?
+
     func applicationShouldTerminateAfterLastWindowClosed(
         _ sender: NSApplication
     ) -> Bool {
         false
+    }
+
+    /// Dock click on the running app. Only steps in when the dashboard
+    /// has been closed (red button) or minimised: SwiftUI doesn't reopen
+    /// a closed `Window` scene itself here (the menu-bar item's window
+    /// counts as "visible"). Otherwise defer to macOS's default handling,
+    /// which gets Spaces right (single click raises, double click switches).
+    @MainActor
+    func applicationShouldHandleReopen(
+        _ sender: NSApplication, hasVisibleWindows flag: Bool
+    ) -> Bool {
+        let main = sender.windows.first {
+            $0.identifier?.rawValue.hasPrefix("main") == true
+        }
+        if let main, main.isMiniaturized {
+            main.deminiaturize(nil)
+            return false
+        }
+        if main?.isVisible != true {
+            Self.openMainWindow?()
+            return false
+        }
+        return true
     }
 }
