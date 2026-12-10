@@ -58,17 +58,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldHandleReopen(
         _ sender: NSApplication, hasVisibleWindows flag: Bool
     ) -> Bool {
-        let main = sender.windows.first {
+        !Self.restoreMainWindowIfNeeded()
+    }
+
+    /// Cmd-Tab (and other activations, e.g. `open -a`) only activate the
+    /// app — macOS sends no reopen event — so a closed or minimised
+    /// dashboard would leave the app frontmost with nothing to show.
+    /// Deferred one runloop turn so an unhide (Cmd-H, then Cmd-Tab) has
+    /// made the window visible again before we look at it.
+    @MainActor
+    func applicationDidBecomeActive(_ notification: Notification) {
+        DispatchQueue.main.async {
+            guard !NSApp.isHidden else { return }
+            Self.restoreMainWindowIfNeeded()
+        }
+    }
+
+    /// Brings the dashboard back if it was closed or minimised. Returns
+    /// `true` if it did something, `false` if the window was already up.
+    @MainActor @discardableResult
+    static func restoreMainWindowIfNeeded() -> Bool {
+        // SwiftUI suffixes the NSWindow identifier — match by prefix.
+        let main = NSApp.windows.first {
             $0.identifier?.rawValue.hasPrefix("main") == true
         }
         if let main, main.isMiniaturized {
             main.deminiaturize(nil)
-            return false
+            return true
         }
         if main?.isVisible != true {
-            Self.openMainWindow?()
-            return false
+            openMainWindow?()
+            return true
         }
-        return true
+        return false
     }
 }
