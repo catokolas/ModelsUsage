@@ -24,9 +24,42 @@ public extension HTTPClient {
 /// Production client backed by `URLSession`.
 public struct URLSessionHTTPClient: HTTPClient {
     private let session: URLSession
+    private let userAgent: String
 
-    public init(session: URLSession = .shared) {
+    public init(
+        session: URLSession = .shared,
+        userAgent: String = URLSessionHTTPClient.defaultUserAgent()
+    ) {
         self.session = session
+        self.userAgent = userAgent
+    }
+
+    /// Explicit `User-Agent`. Without one, CFNetwork builds it from
+    /// `CFBundleName` percent-encoded ("Models%20Usage/15 CFNetwork/…"),
+    /// which reads badly in server logs. This gives e.g.
+    /// "ModelsUsage/0.3.3 (build 15; macOS 27.0.0)".
+    public static func defaultUserAgent(
+        bundle: Bundle = .main,
+        osVersion: OperatingSystemVersion =
+            ProcessInfo.processInfo.operatingSystemVersion
+    ) -> String {
+        userAgent(
+            version: bundle.object(
+                forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+            build: bundle.object(
+                forInfoDictionaryKey: "CFBundleVersion") as? String,
+            osVersion: osVersion)
+    }
+
+    static func userAgent(
+        version: String?, build: String?, osVersion: OperatingSystemVersion
+    ) -> String {
+        let os = "macOS \(osVersion.majorVersion).\(osVersion.minorVersion)"
+            + ".\(osVersion.patchVersion)"
+        var details = [os]
+        if let build, !build.isEmpty { details.insert("build \(build)", at: 0) }
+        let v = (version?.isEmpty == false) ? version! : "dev"
+        return "ModelsUsage/\(v) (\(details.joined(separator: "; ")))"
     }
 
     public func get(
@@ -37,6 +70,7 @@ public struct URLSessionHTTPClient: HTTPClient {
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
         request.timeoutInterval = timeout
+        request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
         for (k, v) in headers { request.setValue(v, forHTTPHeaderField: k) }
 
         let (data, response) = try await session.data(for: request)
