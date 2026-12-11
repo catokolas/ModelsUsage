@@ -12,8 +12,15 @@ struct ContentView: View {
             Divider()
             tabBar
             Divider()
+            // `minHeight: 0` lets this area be shorter than its content
+            // (the source tabs' cards have a fixed height). Without it a
+            // short window makes the whole stack taller than the window,
+            // which then centres it and pushes the controls row and tab
+            // bar off the top. Overflow is clipped at the bottom instead.
             content
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
+                .frame(maxWidth: .infinity)
+                .clipped()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         // Lets the app delegate reopen this window from a Dock click
@@ -42,15 +49,25 @@ struct ContentView: View {
                 rangeButtons
             }
 
-            Spacer()
+            Spacer(minLength: 8)
 
+            // When the window is too narrow for the whole row, this is the
+            // first thing to give way (truncates, then disappears) so the
+            // Granularity/range controls on the left stay put.
             if let last = model.lastRefresh {
                 Text("Updated \(last, style: .relative) ago")
                     .scaledFont(.caption)
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .layoutPriority(-1)
             }
 
-            refreshIntervalMenu
+            // Drop the interval's text label before anything else clips.
+            ViewThatFits(in: .horizontal) {
+                refreshIntervalMenu(showLabel: true)
+                refreshIntervalMenu(showLabel: false)
+            }
 
             Button {
                 Task { await model.refreshNow() }
@@ -77,10 +94,15 @@ struct ContentView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
+        // If the row still overflows, pin it to the leading edge (SwiftUI
+        // would otherwise centre it and push Granularity off the left)
+        // and clip the overflow on the right.
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .clipped()
     }
 
     /// Auto-refresh interval picker (top-right). Default 5 min.
-    private var refreshIntervalMenu: some View {
+    private func refreshIntervalMenu(showLabel: Bool) -> some View {
         Menu {
             ForEach(UsageModel.refreshOptions, id: \.seconds) { opt in
                 Button {
@@ -94,11 +116,15 @@ struct ContentView: View {
                 }
             }
         } label: {
-            Label(model.refreshIntervalLabel, systemImage: "timer")
+            if showLabel {
+                Label(model.refreshIntervalLabel, systemImage: "timer")
+            } else {
+                Image(systemName: "timer")
+            }
         }
         .menuStyle(.borderlessButton)
         .fixedSize()
-        .help("Auto-refresh interval")
+        .help("Auto-refresh interval — \(model.refreshIntervalLabel)")
     }
 
     /// Range presets as a row of buttons (Today / This Week / …); the
